@@ -265,13 +265,6 @@ export const App: React.FC = () => {
             isFirstRender.current = false;
           }
 
-          invoke<string>("get_cover_art", { path: playingTrack.path }).then((coverArt: string) => {
-            // 읽는 사이에 다른 곡으로 넘어갔거나 재생을 끝냈으면 버린다.
-            if (getPlayingTrack().path === playingTrack.path) {
-              setCoverArt(coverArt);
-            }
-          });
-
           // invoke<string>("get_raw_lyric_from_path", {
           //   path: playingTrack.path,
           // }).then((rawLyric: string) => {
@@ -288,7 +281,25 @@ export const App: React.FC = () => {
       console.log(error);
       return;
     }
-  }, [getPlayingTrack, playingTrack, setCoverArt, setPosition]);
+  }, [playingTrack, setPosition]);
+
+  useEffect(() => {
+    const { path } = playingTrack;
+    if (path.length === 0) {
+      return;
+    }
+    invoke<string>("get_cover_art", { path })
+      .catch((error) => {
+        console.error(error);
+        return "";
+      })
+      .then((coverArt) => {
+        // 읽는 사이에 다른 곡으로 넘어갔거나 재생을 끝냈으면 버린다.
+        if (getPlayingTrack().path === path) {
+          setCoverArt(coverArt);
+        }
+      });
+  }, [getPlayingTrack, playingTrack, setCoverArt]);
 
   return (
     <React.Fragment>
