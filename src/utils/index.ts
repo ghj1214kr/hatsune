@@ -56,29 +56,3 @@ export const collator = new Intl.Collator("ja", {
   numeric: true,
   sensitivity: "base",
 });
-
-const timeRegex = /\[\d{2}:\d{2}\.\d{2}\]/;
-
-export const lyricParser = (rawLyric: string) => {
-  try {
-    const { lyric }: { lyric: string } = JSON.parse(rawLyric);
-    const lyricGroupByTime = lyric
-      .split("<br>")
-      .reduce((acc: Map<number, string>, line: string) => {
-        const timeString = line.match(timeRegex)?.[0];
-        if (timeString) {
-          const timeArray = [...timeString.matchAll(/\d{2}/g)].map((match) => parseInt(match[0]));
-          const time = timeArray[0] * 60 + timeArray[1] + timeArray[2] / 100;
-          if (time === 0) {
-            return acc;
-          }
-          const lineWithoutTime = line.replace(timeString, "");
-          acc.set(time, acc.has(time) ? acc.get(time) + "\n" + lineWithoutTime : lineWithoutTime);
-        }
-        return acc;
-      }, new Map<number, string>());
-    return lyricGroupByTime;
-  } catch {
-    return new Map<number, string>();
-  }
-};

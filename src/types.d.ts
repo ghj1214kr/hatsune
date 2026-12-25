@@ -66,31 +66,3 @@ export type TrackProperties = {
   /** 바이트 */
   file_size: number;
 };
-
-declare module "alsong" {
-  export function alsong(
-    title: string,
-    artist: string,
-    option: {
-      playtime: number;
-      page: number;
-    },
-  ): Promise<
-    {
-      lyricId: number;
-      playtime: number;
-      title: string;
-      artist: string;
-      album: string;
-      registerDate: Date;
-    }[]
-  >;
-  export function alsong(music: string): Promise<{
-    lyricId: number;
-    playtime: number;
-    title: string;
-    artist: string;
-    album: string;
-    registerDate: Date;
-  } | null>;
-}

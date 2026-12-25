@@ -29,14 +29,12 @@ import {
   playingAtom,
   positionAtom,
   pipAtom,
-  // lyricAtom,
   positionInMsAtom,
 } from "./store/atoms";
 import { getPlayingTrackAtom } from "./store/getters";
 import { refreshLibraryAtom, trackEndedAtom } from "./store/actions";
 import { useMediaControls } from "./useMediaControls";
 import { useShortcuts } from "./useShortcuts";
-// import { lyricParser } from "./utils";
 
 const theme = createTheme({
   palette: {
@@ -64,7 +62,6 @@ export const App: React.FC = () => {
   const refreshLibrary = useSetAtom(refreshLibraryAtom);
   const [coverArt, setCoverArt] = useAtom(coverArtAtom);
   const setPositionInMs = useSetAtom(positionInMsAtom);
-  // const setLyric = useSetAtom(lyricAtom);
   // const refreshTrackMetadata = useSetAtom(refreshTrackMetadataAtom);
   // const selectedLibrary = useAtomValue(selectedLibraryAtom);
   // const playlist = useAtomValue(playlistsAtom);
@@ -150,12 +147,6 @@ export const App: React.FC = () => {
             setPosition({ newPosition: 0, mode: "seeked" });
             isFirstRender.current = false;
           }
-
-          // invoke<string>("get_raw_lyric_from_path", {
-          //   path: playingTrack.path,
-          // }).then((rawLyric: string) => {
-          //   setLyric(lyricParser(rawLyric));
-          // });
         })
         .catch((error) => {
           // showError(track);
