@@ -7,6 +7,7 @@ Desktop music player made with [Tauri](https://tauri.app/) and React.
 ## Features
 
 - Browse and search your music folders as a tree. Changes to the files show up automatically.
+- Play MP3, AAC (M4A, MP4), FLAC, Ogg Vorbis, Opus and WAV files.
 - Make playlists, and drag tracks, folders and tabs to fill and reorder them.
 - Shuffle, repeat one track, and pick up where you left off after a restart.
 - Shrink the window to a small always-on-top player.

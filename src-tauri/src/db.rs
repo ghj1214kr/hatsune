@@ -425,6 +425,35 @@ mod tests {
         db.close().await;
     }
 
+    /// 예전 버전이 저장한 재생할 수 없는 곡은 라이브러리에서 빼되, 플레이리스트에서는 지우지 않는다.
+    #[tokio::test]
+    async fn unplayable_formats_are_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("music");
+        std::fs::create_dir_all(&music).unwrap();
+        write_wav(&music.join("a.WAV"));
+        std::fs::write(music.join("b.mpc"), b"MPCK").unwrap();
+
+        let db = open(dir.path()).await;
+        db.set_library(vec![string(&music)], Progress::none())
+            .await
+            .unwrap();
+        assert_eq!(stored(&db).await, BTreeSet::from([music.join("a.WAV")]));
+
+        query("INSERT INTO library (path, title, mtime) VALUES (?1, 'B', 1)")
+            .bind(string(&music.join("b.mpc")))
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        db.create_playlist("a", "A").await.unwrap();
+        db.add_to_playlist("a", &string(&music)).await.unwrap();
+
+        assert!(db.refresh_library(Progress::none()).await.unwrap());
+        assert_eq!(stored(&db).await, BTreeSet::from([music.join("a.WAV")]));
+        assert_eq!(outline(&db).await, "A[a.WAV b.mpc]");
+        db.close().await;
+    }
+
     #[tokio::test]
     async fn reported_files_are_reread_even_if_modified_time_is_unchanged() {
         let dir = tempfile::tempdir().unwrap();

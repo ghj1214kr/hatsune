@@ -7,10 +7,10 @@ use lofty::file::{AudioFile, TaggedFile, TaggedFileExt};
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, Tag};
 
+/// WebView2가 재생할 수 있는 형식. 형식별 파일을 실제로 재생해 확인했다. 재생하지 못하는 파일이
+/// 목록에 나오지 않도록, 확장자를 추가할 때는 먼저 재생되는지 확인한다.
 const AUDIO_EXTENSIONS: &[&str] = &[
-    "wav", "bwf", "raw", "aiff", "flac", "m4a", "pac", "tta", "wv", "ast", "aac", "mp2", "mp3",
-    "mp4", "amr", "s3m", "3gp", "act", "au", "dct", "dss", "gsm", "m4p", "mmf", "mpc", "ogg",
-    "oga", "opus", "ra", "sln", "vox",
+    "mp3", "m4a", "m4p", "mp4", "3gp", "aac", "flac", "ogg", "oga", "opus", "wav", "bwf",
 ];
 
 #[derive(Debug, Default, PartialEq, Eq)]
