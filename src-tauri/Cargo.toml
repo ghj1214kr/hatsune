@@ -34,3 +34,11 @@ notify-debouncer-full = "0.7.0"
 natord = "1.0.9"
 lofty = "0.25.1"
 mime_guess = "2.0.5"
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+# 템플릿의 panic = "abort"는 제외한다. 손상된 파일을 읽다 패닉이 나도 앱 전체가 종료되지 않아야 한다.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true
