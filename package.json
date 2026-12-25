@@ -7,6 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "lint": "oxlint",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -38,6 +41,8 @@
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^6.0.5",
+    "oxfmt": "0.84.0",
+    "oxlint": "^1.99.0",
     "typescript": "~7.0.2",
     "vite": "^8.2.1"
   }
