@@ -27,8 +27,8 @@ export const Lyric: React.FC<Props> = (props: Props) => {
 
   return (
     <Stack
-      color={"#fff"}
       sx={{
+        color: "#fff",
         height: lyric.size === 0 ? "0px" : props.collapsedLayout ? "10vw" : "10vh",
         transition: "height 0.5s",
       }}
