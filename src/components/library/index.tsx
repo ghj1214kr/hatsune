@@ -28,9 +28,15 @@ import { Loading } from "../Loading";
 import { CustomOverlayScrollbars } from "../../utils/theme";
 import { Lyric } from "./lyric";
 
+// 검색 결과를 모두 펼쳤을 때 트리에 나타나는 항목이 이보다 많으면 느려지므로 펼치지 않는다.
+const MAX_EXPANDED_SEARCH_ROWS = 1000;
+
+const matchesSearch = (node: LibraryTree, text: string) =>
+  node.meta.toLowerCase().includes(text.toLowerCase());
+
 const libraryFilter = (library: LibraryTree[], text: string): LibraryTree[] => {
   const getNodes = (result: LibraryTree[], object: LibraryTree): LibraryTree[] => {
-    if (object.meta.toLowerCase().includes(text.toLowerCase())) {
+    if (matchesSearch(object, text)) {
       result.push(object);
       return result;
     }
@@ -44,6 +50,22 @@ const libraryFilter = (library: LibraryTree[], text: string): LibraryTree[] => {
   };
 
   return library.reduce(getNodes, []);
+};
+
+// 검색된 항목의 위치가 보이도록 펼칠 상위 폴더들. 검색된 폴더 자체는 펼치지 않는다.
+const foldersToExpand = (filteredLibrary: LibraryTree[], text: string): string[] => {
+  const folders: string[] = [];
+  let rows = 0;
+  const visit = (node: LibraryTree) => {
+    rows += 1;
+    if (!matchesSearch(node, text)) {
+      folders.push(node.path);
+      node.children.forEach(visit);
+    }
+  };
+  filteredLibrary.forEach(visit);
+
+  return rows > MAX_EXPANDED_SEARCH_ROWS ? [] : folders;
 };
 
 type Props = {
@@ -64,9 +86,12 @@ export const Library: React.FC<Props> = (props: Props) => {
   const [searchString, setSearchString] = useState("");
 
   const library = useAtomValue(libraryAtom);
+  // 검색 중에 펼친 폴더는 따로 관리해서, 검색을 지우면 원래 상태로 돌아가게 한다.
+  const [searchExpandedNodes, setSearchExpandedNodes] = useState<string[]>([]);
+  const searching = searchString.length > 0;
   const visibleLibrary = useMemo(
-    () => (searchString.length > 0 ? libraryFilter(library, searchString) : library),
-    [library, searchString],
+    () => (searching ? libraryFilter(library, searchString) : library),
+    [library, searching, searchString],
   );
   const [expendedLibraryNodes, setExpendedLibraryNodes] = useAtom(expendedLibraryNodesAtom);
   const [selectedLibraryNode, setSelectedLibraryNode] = useAtom(selectedLibraryNodeAtom);
@@ -114,7 +139,11 @@ export const Library: React.FC<Props> = (props: Props) => {
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
-            setSearchString(searchTextFieldRef.current?.value ?? "");
+            const text = searchTextFieldRef.current?.value ?? "";
+            setSearchString(text);
+            setSearchExpandedNodes(
+              text.length > 0 ? foldersToExpand(libraryFilter(library, text), text) : [],
+            );
           }
         }}
       />
@@ -164,10 +193,14 @@ export const Library: React.FC<Props> = (props: Props) => {
               },
             },
           }}
-          expandedItems={expendedLibraryNodes}
+          expandedItems={searching ? searchExpandedNodes : expendedLibraryNodes}
           selectedItems={selectedLibraryNode}
           expansionTrigger={"iconContainer"}
           onExpandedItemsChange={(_event: React.SyntheticEvent | null, nodeIds: string[]) => {
+            if (searching) {
+              setSearchExpandedNodes(nodeIds);
+              return;
+            }
             const removedNode = expendedLibraryNodes.filter(
               (expandednode) => !nodeIds.includes(expandednode),
             )[0];
