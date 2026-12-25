@@ -104,3 +104,26 @@ test("방금 지워진 곡을 고르면 알리고, 다른 곡은 계속 재생�
   await app.expectPlaying("track-c");
   await app.close();
 });
+
+test("다른 폴더를 보다가 다시 켜도 재생하던 폴더의 곡이 복원된다", async () => {
+  writeTrack("album/track-e");
+  writeTrack("album/track-f");
+  await app.toggleFolder("music");
+  await eventually(async () => (await app.tree()).includes("album"), true, undefined, 15_000);
+  await app.selectFolder("album");
+  await eventually(() => app.tracks(), ["track-e", "track-f"]);
+  await app.playTrack("track-f");
+  await app.expectPlaying("track-f");
+  // 재생하는 동안 앞에 곡이 추가되어 순번이 밀려도 같은 곡이 복원되어야 한다.
+  writeTrack("album/track-0");
+  await eventually(() => app.tracks(), ["track-0", "track-e", "track-f"], undefined, 15_000);
+  await app.selectFolder("music");
+  await eventually(() => app.tracks(), ["track-0", "track-e", "track-f", ...TRACKS]);
+  await app.close();
+
+  app = await App.launch();
+  await eventually(() => app.nowPlaying(), "track-f");
+  await app.click("next");
+  await app.expectPlaying("track-0");
+  await app.close();
+});

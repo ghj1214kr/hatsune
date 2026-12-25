@@ -11,7 +11,6 @@ import {
   libraryLoadedAtom,
   pipAtom,
   playingListAtom,
-  playingNodeAtom,
   selectedLibraryNodeAtom,
 } from "../../store/atoms";
 import { LibraryTree } from "../../types";
@@ -75,7 +74,6 @@ export const Library: React.FC<Props> = (props: Props) => {
   const pip = useAtomValue(pipAtom);
 
   const setPlayingList = useSetAtom(playingListAtom);
-  const setPlayingNode = useSetAtom(playingNodeAtom);
   const libraryLoaded = useAtomValue(libraryLoadedAtom);
 
   const searchTextFieldRef = useRef<HTMLInputElement | null>(null);
@@ -177,7 +175,6 @@ export const Library: React.FC<Props> = (props: Props) => {
               },
               onDoubleClick: async (event) => {
                 event.stopPropagation();
-                setPlayingNode(selectedLibraryNode);
                 setPlayingList(
                   "library",
                   await invoke("get_selected_library", {

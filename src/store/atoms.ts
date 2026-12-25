@@ -13,24 +13,28 @@ await invoke("refresh_allow_directory");
 
 const playlists = await invoke<Playlist[]>("get_playlists");
 const selectedNode = (await store.get<string>("selectedLibraryNode")) || "";
-const selectedLibrary =
-  selectedNode.length > 0
-    ? await invoke<PlaylistItem[]>("get_selected_library", {
-        path: selectedNode,
-      })
-    : [];
-const savedPlayingUid = await store.get<string>("playingPlaylistUid");
-// 재생하던 플레이리스트가 없어졌거나 비었으면 라이브러리에서 시작한다.
-const playingPlaylist = playlists.find(
-  ({ uid, trackList }) => uid === savedPlayingUid && trackList.length > 0,
-);
-const playingList = playingPlaylist?.trackList ?? selectedLibrary;
+const loadLibraryTracks = async (path: string) =>
+  path.length > 0 ? await invoke<PlaylistItem[]>("get_selected_library", { path }) : [];
+const selectedLibrary = await loadLibraryTracks(selectedNode);
+
+// 재생하던 목록을 복원한다. 플레이리스트나 폴더가 없어졌거나 비었으면 선택된 폴더에서 시작한다.
+const playingPlaylistUid = (await store.get<string>("playingPlaylistUid")) || "library";
+const playingPath = await store.get<string>("playingPath");
+// 예전 버전은 재생하던 폴더를 제대로 저장하지 않았으므로, 곡의 경로가 함께 있을 때만 믿는다.
+const playingNode = (playingPath && (await store.get<string>("playingNode"))) || selectedNode;
+const savedPlayingList =
+  playingPlaylistUid === "library"
+    ? await loadLibraryTracks(playingNode)
+    : (playlists.find(({ uid }) => uid === playingPlaylistUid)?.trackList ?? []);
+const restored = savedPlayingList.length > 0;
+const playingList = restored ? savedPlayingList : selectedLibrary;
+// 그사이 곡이 추가되거나 빠져 순번이 달라졌을 수 있으므로 경로로 먼저 찾는다.
+const playingPathIndex = playingList.findIndex(({ path }) => path === playingPath);
+const savedPlayingIndex = restored ? ((await store.get<number>("playingIndex")) ?? 0) : 0;
 const shuffle = (await store.get<boolean>("shuffle")) || false;
 const playingOrder = buildPlayingOrder(
   playingList.length,
-  playingPlaylist || !savedPlayingUid || savedPlayingUid === "library"
-    ? ((await store.get<number>("playingIndex")) ?? 0)
-    : 0,
+  playingPathIndex !== -1 ? playingPathIndex : savedPlayingIndex,
   shuffle,
 );
 
@@ -153,15 +157,7 @@ export const mutedAtom = atom(
 
 export const coverArtAtom = atom("");
 
-const basePlayingNodeAtom = atom((await store.get<string>("playingNode")) || "");
-export const playingNodeAtom = atom(
-  (get) => get(basePlayingNodeAtom),
-  (_get, set, playingNode: string) => {
-    set(basePlayingNodeAtom, playingNode);
-    store.set("playingNode", playingNode);
-  },
-);
-const basePlayingPlaylistUidAtom = atom(playingPlaylist?.uid ?? "library");
+const basePlayingPlaylistUidAtom = atom(restored ? playingPlaylistUid : "library");
 export const playingPlaylistUidAtom = atom(
   (get) => get(basePlayingPlaylistUidAtom),
   (_get, set, playingPlaylistUid: string) => {
@@ -176,7 +172,9 @@ export const playingIndexAtom = atom(
   (get) => get(basePlayingIndexAtom),
   (get, set, playingIndex: number) => {
     set(basePlayingIndexAtom, playingIndex);
-    store.set("playingIndex", get(playingIndexListAtom)[playingIndex] ?? 0);
+    const index = get(playingIndexListAtom)[playingIndex] ?? 0;
+    store.set("playingIndex", index);
+    store.set("playingPath", get(playingListAtom)[index]?.path ?? "");
   },
 );
 
@@ -186,6 +184,9 @@ export const playingListAtom = atom(
   (get, set, playlistUid: string, playingList: PlaylistItem[], index: number) => {
     set(basePlayingListAtom, playingList);
     set(playingPlaylistUidAtom, playlistUid);
+    if (playlistUid === "library") {
+      store.set("playingNode", get(selectedLibraryNodeAtom));
+    }
     const order = buildPlayingOrder(playingList.length, index, get(shuffleAtom));
     set(playingIndexListAtom, order.indexList);
     set(playingIndexAtom, order.position);
