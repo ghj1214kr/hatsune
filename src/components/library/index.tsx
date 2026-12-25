@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Divider, InputAdornment, Stack, styled, TextField } from "@mui/material";
 import { RichTreeView } from "@mui/x-tree-view/RichTreeView";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
@@ -61,10 +61,13 @@ export const Library: React.FC<Props> = (props: Props) => {
   const libraryLoaded = useAtomValue(libraryLoadedAtom);
 
   const searchTextFieldRef = useRef<HTMLInputElement | null>(null);
-  const searchString = useRef("");
+  const [searchString, setSearchString] = useState("");
 
   const library = useAtomValue(libraryAtom);
-  const [filteredLibrary, setFilteredLibrary] = useState<LibraryTree[]>([]);
+  const visibleLibrary = useMemo(
+    () => (searchString.length > 0 ? libraryFilter(library, searchString) : library),
+    [library, searchString],
+  );
   const [expendedLibraryNodes, setExpendedLibraryNodes] = useAtom(expendedLibraryNodesAtom);
   const [selectedLibraryNode, setSelectedLibraryNode] = useAtom(selectedLibraryNodeAtom);
   // const clickedNodes = useRef<string[]>([]);
@@ -111,8 +114,7 @@ export const Library: React.FC<Props> = (props: Props) => {
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
-            searchString.current = searchTextFieldRef.current?.value ?? "";
-            setFilteredLibrary(libraryFilter(library, searchString.current));
+            setSearchString(searchTextFieldRef.current?.value ?? "");
           }
         }}
       />
@@ -136,7 +138,7 @@ export const Library: React.FC<Props> = (props: Props) => {
             collapseIcon: RemoveIcon,
             endIcon: MusicNoteIcon,
           }}
-          items={convertToTreeItems(searchString.current.length > 0 ? filteredLibrary : library)}
+          items={convertToTreeItems(visibleLibrary)}
           slotProps={{
             item: {
               slotProps: {

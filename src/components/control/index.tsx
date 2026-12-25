@@ -85,11 +85,11 @@ export const Control: React.FC<Props> = (props: Props) => {
         );
       }
     }
-  }, [infoBoxRef, titleRef, artistRef, albumRef, pip]);
+  }, []);
 
   useEffect(() => {
     handleResize();
-  }, [playingTrack]);
+  }, [handleResize, playingTrack]);
 
   useEffect(() => {
     handleResize();
@@ -97,7 +97,7 @@ export const Control: React.FC<Props> = (props: Props) => {
     return () => {
       window.removeEventListener("resize", handleResize);
     };
-  }, []);
+  }, [handleResize]);
 
   const buttonSize = useMemo(() => {
     return { fontSize: pip ? "36px" : "min(8vh, 6vw)" };

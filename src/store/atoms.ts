@@ -67,7 +67,8 @@ export const pipAtom = atom(
   },
 );
 
-export const audioAtom = atom<HTMLAudioElement>(new Audio());
+export const audio = new Audio();
+export const audioAtom = atom<HTMLAudioElement>(audio);
 
 const basePlayingAtom = atom(false);
 export const playingAtom = atom(
@@ -75,8 +76,14 @@ export const playingAtom = atom(
   (get, set, newPlaying: boolean) => {
     const audio = get(audioAtom);
     const isSrcSet = audio.src.length > 0;
-    newPlaying ? isSrcSet && audio.play() : audio.pause();
-    isSrcSet && set(basePlayingAtom, newPlaying);
+    if (!newPlaying) {
+      audio.pause();
+    } else if (isSrcSet) {
+      audio.play();
+    }
+    if (isSrcSet) {
+      set(basePlayingAtom, newPlaying);
+    }
   },
 );
 const baseLoopAtom = atom((await store.get<boolean>("loop")) || false);
@@ -134,7 +141,9 @@ export const positionAtom = atom(
   ) => {
     switch (mode) {
       case "timeupdate":
-        get(baseSeekingAtom) || set(basePositionAtom, newPosition);
+        if (!get(baseSeekingAtom)) {
+          set(basePositionAtom, newPosition);
+        }
         break;
       case "seeking":
         set(baseSeekingAtom, true);
@@ -149,7 +158,8 @@ export const positionAtom = atom(
   },
 );
 const mutedVolumeAtom = atom(0);
-const baseVolumeAtom = atom((await store.get<number>("volume")) || 0.5);
+audio.volume = (await store.get<number>("volume")) || 0.5;
+const baseVolumeAtom = atom(audio.volume);
 export const volumeAtom = atom(
   (get) => get(baseVolumeAtom),
   (get, set, newVolume: number) => {
@@ -158,7 +168,8 @@ export const volumeAtom = atom(
     // store.set("volume", newVolume);
   },
 );
-const baseMutedAtom = atom((await store.get<boolean>("muted")) || false);
+audio.muted = (await store.get<boolean>("muted")) || false;
+const baseMutedAtom = atom(audio.muted);
 export const mutedAtom = atom(
   (get) => get(baseMutedAtom),
   (get, set, newMuted: boolean) => {
@@ -167,7 +178,9 @@ export const mutedAtom = atom(
       set(volumeAtom, 0);
     } else {
       const mutedVolume = get(mutedVolumeAtom);
-      mutedVolume > 0 && set(volumeAtom, mutedVolume);
+      if (mutedVolume > 0) {
+        set(volumeAtom, mutedVolume);
+      }
     }
     get(audioAtom).muted = newMuted;
     set(baseMutedAtom, newMuted);

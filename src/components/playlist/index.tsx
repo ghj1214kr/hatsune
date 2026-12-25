@@ -3,6 +3,7 @@ import { Box, Button, Divider, Slider, SliderThumb, Stack, styled, Tab, Tabs } f
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Virtuoso } from "react-virtuoso";
+import type { EventListeners } from "overlayscrollbars";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import { v4 as uuidv4 } from "uuid";
 
@@ -67,9 +68,14 @@ export const Playlist: React.FC<Props> = (props) => {
 
   const overlayScrollbarsRef = useRef<React.ElementRef<typeof OverlayScrollbarsComponent>>(null);
 
-  const overlayScrollbarsElement = useMemo(
-    () => overlayScrollbarsRef.current?.osInstance()?.elements().content,
-    [overlayScrollbarsRef.current?.osInstance()],
+  // 스크롤바는 지연 초기화되므로, 준비가 끝난 시점에 목록을 렌더링하도록 상태로 보관한다.
+  const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
+  const overlayScrollbarsEvents = useMemo<EventListeners>(
+    () => ({
+      initialized: (instance) => setScrollElement(instance.elements().content),
+      destroyed: () => setScrollElement(null),
+    }),
+    [],
   );
 
   useEffect(() => {
@@ -117,6 +123,7 @@ export const Playlist: React.FC<Props> = (props) => {
       <Divider />
       <CustomOverlayScrollbars
         ref={overlayScrollbarsRef}
+        events={overlayScrollbarsEvents}
         options={{
           scrollbars: {
             autoHide: "leave",
@@ -129,14 +136,14 @@ export const Playlist: React.FC<Props> = (props) => {
         }}
         defer
       >
-        {selectedPlaylist && overlayScrollbarsElement ? (
+        {selectedPlaylist && scrollElement ? (
           <Virtuoso
             overscan={{
               main: 5000,
               reverse: 5000,
             }}
             totalCount={selectedPlaylist.trackList.length}
-            customScrollParent={overlayScrollbarsElement}
+            customScrollParent={scrollElement}
             itemContent={(index) => {
               const item = selectedPlaylist.trackList[index];
               return (
@@ -185,7 +192,9 @@ export const Playlist: React.FC<Props> = (props) => {
       >
         <VolumeBox
           onWheel={(event) => {
-            muted && setMuted(false);
+            if (muted) {
+              setMuted(false);
+            }
             const clampedDelta = Math.max(Math.min(-event.deltaY, 0.05), -0.05);
             const newVolume = Math.max(
               Math.min(muted ? clampedDelta : volume + clampedDelta, 1),
@@ -221,7 +230,9 @@ export const Playlist: React.FC<Props> = (props) => {
                   return;
                 }
                 setVolume((value as number) / 100);
-                muted && setMuted(false);
+                if (muted) {
+                  setMuted(false);
+                }
               }}
               onMouseEnter={() => {
                 volumeAdjusting.current = true;

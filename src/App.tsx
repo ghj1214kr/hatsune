@@ -23,15 +23,13 @@ import { Playlist } from "./components/playlist";
 import { Library } from "./components/library";
 
 import {
-  audioAtom,
+  audio,
   coverArtAtom,
   loopAtom,
   playingAtom,
   positionAtom,
   pipAtom,
   store,
-  volumeAtom,
-  mutedAtom,
   // lyricAtom,
   positionInMsAtom,
 } from "./store/atoms";
@@ -57,14 +55,13 @@ const theme = createTheme({
 export const App: React.FC = () => {
   const pip = useAtomValue(pipAtom);
 
-  const audio = useAtomValue(audioAtom);
   const setPlaying = useSetAtom(playingAtom);
   const getLoop = useAtomCallback(useCallback((get) => get(loopAtom), []));
   const setPosition = useSetAtom(positionAtom);
-  const volume = useAtomValue(volumeAtom);
-  const muted = useAtomValue(mutedAtom);
   const playingTrack = useAtomValue(getPlayingTrackAtom);
-  const playingTrackDuration = useAtomCallback((get) => get(getPlayingTrackAtom).duration);
+  const playingTrackDuration = useAtomCallback(
+    useCallback((get) => get(getPlayingTrackAtom).duration, []),
+  );
   const toPreviousTrack = useSetAtom(toPreviousTrackAtom);
   const toNextTrack = useSetAtom(toNextTrackAtom);
   const refreshLibrary = useSetAtom(refreshLibraryAtom);
@@ -85,12 +82,13 @@ export const App: React.FC = () => {
   const collapsedLayout = useMediaQuery("(max-aspect-ratio: 4/3)");
 
   useEffect(() => {
-    audio.volume = volume;
     audio.onplay = (): void => {
       setPlaying(true);
     };
     audio.onpause = (): void => {
-      audio.src && setPlaying(false);
+      if (audio.src) {
+        setPlaying(false);
+      }
     };
     audio.onended = (): void => {
       if (getLoop()) {
@@ -217,7 +215,15 @@ export const App: React.FC = () => {
     return () => {
       store.save();
     };
-  }, []);
+  }, [
+    getLoop,
+    playingTrackDuration,
+    setPlaying,
+    setPosition,
+    setPositionInMs,
+    toNextTrack,
+    toPreviousTrack,
+  ]);
 
   useEffect(() => {
     const unlisten = listen("library_changed", () => {
@@ -235,7 +241,7 @@ export const App: React.FC = () => {
     return () => {
       unlisten.then((stop) => stop());
     };
-  }, []);
+  }, [refreshLibrary]);
 
   useEffect(() => {
     // 자동 재생 방지는 시작할 때 복원된 곡에만 적용하고, 직접 고른 곡은 바로 재생한다.
@@ -254,8 +260,6 @@ export const App: React.FC = () => {
         .then(() => {
           if (isFirstRender.current) {
             audio.pause();
-            audio.muted = muted;
-            audio.volume = volume;
             audio.currentTime = 0;
             setPosition({ newPosition: 0, mode: "seeked" });
             isFirstRender.current = false;
@@ -281,7 +285,7 @@ export const App: React.FC = () => {
       console.log(error);
       return;
     }
-  }, [playingTrack]);
+  }, [playingTrack, setCoverArt, setPosition]);
 
   return (
     <React.Fragment>

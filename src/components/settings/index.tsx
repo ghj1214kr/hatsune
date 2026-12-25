@@ -53,7 +53,6 @@ export const Settings: React.FC<Props> = (props: Props) => {
       setLibraryPaths(libraryPaths);
     });
 
-    setLibraryChanged(false);
     // backgroundColorAngle.value = backgroundColor.value.angle;
     // backgroundStartColor.value = backgroundColor.value.startColor;
     // backgroundEndColor.value = backgroundColor.value.endColor;

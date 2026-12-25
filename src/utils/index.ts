@@ -86,7 +86,7 @@ export const lyricParser = (rawLyric: string) => {
         return acc;
       }, new Map<number, string>());
     return lyricGroupByTime;
-  } catch (_) {
+  } catch {
     return new Map<number, string>();
   }
 };
