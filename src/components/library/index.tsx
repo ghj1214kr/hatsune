@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from "react";
 import { Divider, InputAdornment, Stack, styled, TextField } from "@mui/material";
 import { RichTreeView } from "@mui/x-tree-view/RichTreeView";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-// import { Lyrix, ActionsHandle } from "lyr-ix";
 import { invoke } from "@tauri-apps/api/core";
 
 import {
@@ -97,7 +96,6 @@ export const Library: React.FC<Props> = (props: Props) => {
   const selectedLibraryNode = useAtomValue(selectedLibraryNodeAtom);
   const selectLibraryNode = useSetAtom(selectLibraryNodeAtom);
   const [menuTarget, setMenuTarget] = useState<TrackMenuTarget | null>(null);
-  // const clickedNodes = useRef<string[]>([]);
 
   const convertToTreeItems = (nodes: LibraryTree[]): any[] => {
     return nodes.map((node) => ({
@@ -189,9 +187,6 @@ export const Library: React.FC<Props> = (props: Props) => {
                   }),
                   0,
                 );
-                // clickedNodes.current = clickedNodes.current.filter(
-                //   (clickedNode) => clickedNode !== selectedLibraryNode
-                // );
               },
               onContextMenu: (event) => {
                 // 상위 폴더의 메뉴까지 열리지 않도록 막는다. document까지 전달되지 않으므로
@@ -238,27 +233,7 @@ export const Library: React.FC<Props> = (props: Props) => {
             if (!itemId || Array.isArray(itemId)) {
               return;
             }
-            // if (!clickedNodes.current.includes(itemId)) {
-            // clickedNodes.current = [itemId];
             selectLibraryNode(itemId);
-            // setTimeout(() => {
-            //   clickedNodes.current = clickedNodes.current.filter(
-            //     (clickedNode) => clickedNode !== itemId
-            //   );
-            // }, 500);
-            // } else {
-            // setPlayingNode(itemId);
-            // setPlayingList(
-            //   "library",
-            //   await invoke("get_selected_library", {
-            //     path: itemId,
-            //   }),
-            //   0
-            // );
-            // clickedNodes.current = clickedNodes.current.filter(
-            //   (clickedNode) => clickedNode !== itemId
-            // );
-            // }
           }}
         />
       </CustomOverlayScrollbars>

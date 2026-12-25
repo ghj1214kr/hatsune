@@ -131,8 +131,6 @@ export const Control: React.FC<Props> = (props: Props) => {
             }
           }}
           data-tauri-drag-region={true}
-          // position={props.collapsedLayout ? "absolute" : "relative"}
-          // height={props.collapsedLayout ? "100%" : "60vh"}
           src={coverArt}
           variant="square"
           sx={{

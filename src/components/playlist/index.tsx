@@ -45,7 +45,6 @@ type Props = {
 };
 
 export const Playlist: React.FC<Props> = (props) => {
-  // const { enqueueSnackbar } = useSnackbar();
   const [pip, setPip] = useAtom(pipAtom);
 
   const audio = useAtomValue(audioAtom);

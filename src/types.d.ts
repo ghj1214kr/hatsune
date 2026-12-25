@@ -33,15 +33,6 @@ export type PlaylistItem = {
   bitrate: number;
 };
 
-export type Metadata = {
-  mtime: number;
-  title: string;
-  artist: string;
-  album: string;
-  path: string;
-  coverArt?: string;
-};
-
 /** 곡 정보 창에 보여줄 내용. 알 수 없는 값은 null이다. */
 export type TrackProperties = {
   path: string;

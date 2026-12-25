@@ -38,10 +38,7 @@ type Props = {
 };
 
 export const Settings: React.FC<Props> = (props: Props) => {
-  const {
-    enqueueSnackbar,
-    // closeSnackbar
-  } = useSnackbar();
+  const { enqueueSnackbar } = useSnackbar();
 
   const [libraryLoaded, setLibraryLoaded] = useAtom(libraryLoadedAtom);
   const refreshLibrary = useSetAtom(refreshLibraryAtom);
@@ -56,10 +53,6 @@ export const Settings: React.FC<Props> = (props: Props) => {
     invoke<string[]>("get_library_paths").then((libraryPaths) => {
       setLibraryPaths(libraryPaths);
     });
-
-    // backgroundColorAngle.value = backgroundColor.value.angle;
-    // backgroundStartColor.value = backgroundColor.value.startColor;
-    // backgroundEndColor.value = backgroundColor.value.endColor;
 
     (async () => {
       setVersion(await getVersion());

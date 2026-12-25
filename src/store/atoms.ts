@@ -88,7 +88,7 @@ export const loopAtom = atom(
     store.set("loop", loop);
   },
 );
-export const baseShuffleAtom = atom(shuffle);
+const baseShuffleAtom = atom(shuffle);
 export const shuffleAtom = atom(
   (get) => get(baseShuffleAtom),
   (get, set, shuffle: boolean) => {
@@ -205,8 +205,6 @@ export const playingListAtom = atom(
   },
 );
 
-export const withLyricAtom = atom(false);
-
 export const libraryAtom = atom(await invoke<LibraryTree[]>("get_library"));
 export const libraryLoadedAtom = atom(true);
 const baseExpendedLibraryNodesAtom = atom(
@@ -256,9 +254,3 @@ export const selectedPlaylistUidAtom = atom(
 
 export const positionInMsAtom = atom(0);
 export const lyricAtom = atom<Map<number, string>>(new Map());
-
-// export const backgroundColorAtom = atom({
-//   angle: 0,
-//   startColor: "#000000",
-//   endColor: "#000000",
-// });

@@ -63,11 +63,6 @@ export const App: React.FC = () => {
   const refreshLibrary = useSetAtom(refreshLibraryAtom);
   const [coverArt, setCoverArt] = useAtom(coverArtAtom);
   const setPositionInMs = useSetAtom(positionInMsAtom);
-  // const refreshTrackMetadata = useSetAtom(refreshTrackMetadataAtom);
-  // const selectedLibrary = useAtomValue(selectedLibraryAtom);
-  // const playlist = useAtomValue(playlistsAtom);
-  // const [libraryLoaded, setLibraryLoaded] = useAtom(libraryLoadedAtom);
-  // const [playlistLoaded, setPlaylistLoaded] = useAtom(playlistLoadedAtom);
 
   const isFirstRender = useRef(true);
   const initialTrack = useRef(playingTrack);
@@ -151,12 +146,10 @@ export const App: React.FC = () => {
           }
         })
         .catch((error) => {
-          // showError(track);
           console.error(error);
           return;
         });
     } catch (error) {
-      // showError(playingTrack);
       console.log(error);
       return;
     }
@@ -207,7 +200,6 @@ export const App: React.FC = () => {
                   height: "100%",
                   objectFit: "cover",
                   position: "absolute",
-                  // WebkitUserDrag: "none",
                 }}
               />
             )}

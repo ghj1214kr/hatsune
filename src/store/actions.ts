@@ -270,23 +270,3 @@ export const changeVolumeAtom = atom(null, (get, set, delta: number) => {
   }
   set(volumeAtom, Math.max(0, Math.min(volume + delta, 1)));
 });
-
-// export const refreshTrackMetadataAtom = atom(null, (get, set, newMetadata: Metadata) => {
-//   const playingTrack = get(playingTrackAtom)
-//   // TODO: 정보를 별도의 atom으로 분리시켜야 함
-//   playingTrack.title = newMetadata.title;
-//   playingTrack.artist = newMetadata.artist;
-//   playingTrack.album = newMetadata.album;
-//   // this.commit("toggleInfoChanged");
-//   for (const playlist of get(playlistsAtom)) {
-//     const track = playlist.trackList.find(
-//       (track) => track.path === newMetadata.path
-//     );
-//     if (track === undefined) {
-//       continue;
-//     }
-//     track.title = newMetadata.title;
-//     track.artist = newMetadata.artist;
-//     track.album = newMetadata.album;
-//   }
-// });
