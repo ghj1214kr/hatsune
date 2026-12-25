@@ -84,6 +84,7 @@ export const App: React.FC = () => {
   // const [playlistLoaded, setPlaylistLoaded] = useAtom(playlistLoadedAtom);
 
   const isFirstRender = useRef(true);
+  const initialTrack = useRef(playingTrack);
   const changeTrackDelay = useRef(false);
   const startupRefreshed = useRef(false);
 
@@ -246,6 +247,14 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    // 자동 재생 방지는 시작할 때 복원된 곡에만 적용하고, 직접 고른 곡은 바로 재생한다.
+    if (playingTrack !== initialTrack.current) {
+      isFirstRender.current = false;
+    }
+    if (playingTrack.path.length === 0) {
+      return;
+    }
+
     audio.src = convertFileSrc(playingTrack.path);
 
     try {
