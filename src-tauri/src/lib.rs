@@ -37,7 +37,12 @@ pub fn run() {
             get_library,
             set_library,
             get_selected_library,
-            get_playlists
+            get_playlists,
+            create_playlist,
+            rename_playlist,
+            delete_playlist,
+            add_to_playlist,
+            remove_from_playlist
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -140,4 +145,41 @@ async fn get_selected_library(path: String) -> Result<Vec<db::Track>, String> {
 #[tauri::command]
 async fn get_playlists() -> Result<Vec<db::Playlist>, String> {
     db()?.get_playlists().await.map_err(error_message)
+}
+
+#[tauri::command]
+async fn create_playlist(uid: String, name: String) -> Result<(), String> {
+    db()?
+        .create_playlist(&uid, &name)
+        .await
+        .map_err(error_message)
+}
+
+#[tauri::command]
+async fn rename_playlist(uid: String, name: String) -> Result<(), String> {
+    db()?
+        .rename_playlist(&uid, &name)
+        .await
+        .map_err(error_message)
+}
+
+#[tauri::command]
+async fn delete_playlist(uid: String) -> Result<(), String> {
+    db()?.delete_playlist(&uid).await.map_err(error_message)
+}
+
+#[tauri::command]
+async fn add_to_playlist(uid: String, path: String) -> Result<Vec<db::Track>, String> {
+    db()?
+        .add_to_playlist(&uid, &path)
+        .await
+        .map_err(error_message)
+}
+
+#[tauri::command]
+async fn remove_from_playlist(uid: String, path: String) -> Result<Vec<db::Track>, String> {
+    db()?
+        .remove_from_playlist(&uid, &path)
+        .await
+        .map_err(error_message)
 }

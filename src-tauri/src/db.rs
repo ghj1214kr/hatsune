@@ -11,6 +11,7 @@
 
 mod cover_art;
 mod metadata;
+mod playlists;
 mod progress;
 mod sync;
 mod tree;
@@ -29,6 +30,7 @@ use tokio::sync::Mutex;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use cover_art::CoverArtCache;
+pub use playlists::Playlist;
 pub use progress::Progress;
 use sync::sync_library;
 pub use tree::LibraryTree;
@@ -50,6 +52,7 @@ macro_rules! track_columns {
         COALESCE(library.bitrate, 0) AS bitrate"
     };
 }
+use track_columns;
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Track {
@@ -76,14 +79,6 @@ impl Track {
         }
         self
     }
-}
-
-#[derive(Serialize)]
-pub struct Playlist {
-    name: String,
-    uid: String,
-    #[serde(rename = "trackList")]
-    tracks: Vec<Track>,
 }
 
 pub struct Db {
@@ -234,33 +229,6 @@ impl Db {
     pub async fn get_cover_art(&self, path: PathBuf) -> Result<String> {
         let cover_art = self.cover_art.clone();
         tokio::task::spawn_blocking(move || cover_art.get(&path)).await?
-    }
-
-    pub async fn get_playlists(&self) -> Result<Vec<Playlist>> {
-        let names: Vec<(String, String)> =
-            query_as("SELECT uid, name FROM playlists ORDER BY name COLLATE NOCASE, uid")
-                .fetch_all(&self.pool)
-                .await?;
-
-        let mut playlists = Vec::with_capacity(names.len());
-        for (uid, name) in names {
-            let tracks: Vec<Track> = query_as(concat!(
-                "SELECT playlist_tracks.playlist_uid, playlist_tracks.path, ",
-                track_columns!(),
-                " FROM playlist_tracks LEFT JOIN library ON library.path = playlist_tracks.path
-                WHERE playlist_tracks.playlist_uid = ?1
-                ORDER BY playlist_tracks.position, playlist_tracks.id",
-            ))
-            .bind(&uid)
-            .fetch_all(&self.pool)
-            .await?;
-            playlists.push(Playlist {
-                name,
-                uid,
-                tracks: tracks.into_iter().map(Track::with_display_title).collect(),
-            });
-        }
-        Ok(playlists)
     }
 }
 
@@ -533,6 +501,71 @@ mod tests {
         assert_eq!(descendant_range("root").0, format!("root{separator}"));
     }
 
+    /// 플레이리스트마다 `이름[파일 이름 ...]`으로 나타낸다.
+    async fn outline(db: &Db) -> String {
+        let playlists = serde_json::to_value(db.get_playlists().await.unwrap()).unwrap();
+        let playlists = playlists.as_array().unwrap().iter().map(|playlist| {
+            let tracks = playlist["trackList"].as_array().unwrap().iter();
+            let titles: Vec<_> = tracks
+                .map(|track| track["title"].as_str().unwrap())
+                .collect();
+            format!(
+                "{}[{}]",
+                playlist["name"].as_str().unwrap(),
+                titles.join(" ")
+            )
+        });
+        playlists.collect::<Vec<_>>().join(" ")
+    }
+
+    #[tokio::test]
+    async fn playlists_are_edited_and_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("music");
+        std::fs::create_dir_all(music.join("album")).unwrap();
+        for name in ["10.wav", "2.wav"] {
+            write_wav(&music.join("album").join(name));
+        }
+        write_wav(&music.join("1.wav"));
+
+        let db = open(dir.path()).await;
+        db.set_library(vec![string(&music)], Progress::none())
+            .await
+            .unwrap();
+        db.create_playlist("z", "Z").await.unwrap();
+        db.create_playlist("a", "A").await.unwrap();
+        assert!(db.create_playlist("b", "A").await.is_err());
+        assert!(db.rename_playlist("a", "Z").await.is_err());
+        assert_eq!(outline(&db).await, "Z[] A[]");
+
+        // 이미 들어 있는 곡은 자리를 지키고, 폴더의 나머지 곡만 트리 순서대로 들어간다.
+        let album = music.join("album");
+        let ten = string(&album.join("10.wav"));
+        db.add_to_playlist("z", &ten).await.unwrap();
+        db.add_to_playlist("a", &ten).await.unwrap();
+        let tracks = db.add_to_playlist("z", &string(&music)).await.unwrap();
+        assert_eq!(tracks.len(), 3);
+        assert_eq!(outline(&db).await, "Z[10.wav 2.wav 1.wav] A[10.wav]");
+        assert!(db.add_to_playlist("unknown", &ten).await.is_err());
+
+        let two = string(&album.join("2.wav"));
+        assert_eq!(db.remove_from_playlist("z", &two).await.unwrap().len(), 2);
+        db.add_to_playlist("z", &two).await.unwrap();
+        db.rename_playlist("a", "B").await.unwrap();
+        db.close().await;
+
+        let db = open(dir.path()).await;
+        assert_eq!(outline(&db).await, "Z[10.wav 1.wav 2.wav] B[10.wav]");
+        db.delete_playlist("z").await.unwrap();
+        assert_eq!(outline(&db).await, "B[10.wav]");
+        let left: i64 = query_scalar("SELECT COUNT(*) FROM playlist_tracks")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(left, 1);
+        db.close().await;
+    }
+
     /// 마이그레이션 도입 전에 만들어진 DB를 열어도 데이터가 유지되는지 확인한다.
     #[tokio::test]
     async fn database_from_before_migrations_is_upgraded() {
@@ -549,7 +582,7 @@ mod tests {
             "INSERT INTO library_paths(path) VALUES ('music');
             INSERT INTO library(path, title, mtime, year) VALUES ('a.mp3', 'A', 5, 0), ('c.mp3', 'C', 5, 2000);
             INSERT INTO playlists(id, name, uid) VALUES ('1', 'Favorites', 'fav'), ('2', 'Empty', 'empty');
-            INSERT INTO tracks(playlist_uid, path, title) VALUES ('fav', 'b.mp3', 'B'), ('fav', 'a.mp3', 'A');",
+            INSERT INTO tracks(playlist_uid, path, title) VALUES ('fav', 'b.mp3', 'B'), ('fav', 'a.mp3', 'A'), ('fav', 'a.mp3', 'A');",
         )
         .execute(&old)
         .await
@@ -566,9 +599,9 @@ mod tests {
             db.close().await;
 
             let playlists = serde_json::to_value(playlists).unwrap();
-            assert_eq!(playlists[0]["name"], "Empty");
-            assert_eq!(playlists[1]["uid"], "fav");
-            let titles = playlists[1]["trackList"].as_array().unwrap();
+            assert_eq!(playlists[0]["uid"], "fav");
+            assert_eq!(playlists[1]["name"], "Empty");
+            let titles = playlists[0]["trackList"].as_array().unwrap();
             let titles = titles.iter().map(|track| &track["title"]);
             // b.mp3는 라이브러리에 없으므로 파일 이름으로 보인다.
             assert_eq!(titles.collect::<Vec<_>>(), ["A", "b.mp3"]);
