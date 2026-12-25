@@ -97,6 +97,22 @@ export const Library: React.FC<Props> = (props: Props) => {
   const selectLibraryNode = useSetAtom(selectLibraryNodeAtom);
   const [menuTarget, setMenuTarget] = useState<TrackMenuTarget | null>(null);
 
+  const search = (text: string) => {
+    setSearchString(text);
+    setSearchExpandedNodes(
+      text.length > 0 ? foldersToExpand(libraryFilter(library, text), text) : [],
+    );
+  };
+
+  const clearSearch = () => {
+    const input = searchTextFieldRef.current;
+    if (input) {
+      input.value = "";
+      input.focus();
+    }
+    search("");
+  };
+
   const convertToTreeItems = (nodes: LibraryTree[]): any[] => {
     return nodes.map((node) => ({
       id: node.path,
@@ -131,7 +147,7 @@ export const Library: React.FC<Props> = (props: Props) => {
               </InputAdornment>
             ),
             endAdornment: (
-              <ClearInputAdornment position={"end"}>
+              <ClearInputAdornment position={"end"} onClick={clearSearch}>
                 <ClearIcon fontSize={"small"} color={"primary"} />
               </ClearInputAdornment>
             ),
@@ -139,11 +155,7 @@ export const Library: React.FC<Props> = (props: Props) => {
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
-            const text = searchTextFieldRef.current?.value ?? "";
-            setSearchString(text);
-            setSearchExpandedNodes(
-              text.length > 0 ? foldersToExpand(libraryFilter(library, text), text) : [],
-            );
+            search(searchTextFieldRef.current?.value ?? "");
           }
         }}
       />

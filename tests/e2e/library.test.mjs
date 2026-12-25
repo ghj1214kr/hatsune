@@ -93,5 +93,10 @@ test("검색하면 찾은 항목의 위치까지 폴더가 펼쳐진다", async 
 
   await app.search("");
   await eventually(() => app.tree(), expanded, "검색을 지우면 원래 상태로 돌아온다");
+
+  await app.search("song-b");
+  await eventually(() => app.tree(), ["music", "one", "second", "song-b.wav"]);
+  assert.equal(await app.clearSearch(), "");
+  await eventually(() => app.tree(), expanded, "X를 눌러도 검색이 풀린다");
   await app.close();
 });

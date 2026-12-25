@@ -524,6 +524,12 @@ export class App {
     }, text);
   }
 
+  /** 검색창의 X를 누르고, 검색창에 남은 글자를 반환한다. */
+  async clearSearch() {
+    await this.clickWithMouse(".MuiInputAdornment-positionEnd");
+    return this.evaluate(() => document.querySelector("input.MuiInputBase-input").value);
+  }
+
   /** 곡 목록에 보이는 제목들. 테스트용 곡의 제목은 모두 track-으로 시작한다. */
   tracks() {
     return this.evaluate(() =>
