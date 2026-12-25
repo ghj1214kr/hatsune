@@ -292,10 +292,10 @@ const CustomRichTreeView = styled(RichTreeView)(({ theme }) => ({
     "&:hover": {
       backgroundColor: "rgba(255, 255, 255, 0.05)",
     },
-    "&.Mui-focused": {
+    "&[data-focused]": {
       backgroundColor: "rgba(255, 255, 255, 0.1)",
     },
-    "&.Mui-selected": {
+    "&[data-selected], &[data-selected]:hover": {
       backgroundColor: "rgba(255, 255, 255, 0.2)",
     },
   },
