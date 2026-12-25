@@ -29,7 +29,6 @@ import {
   playingAtom,
   positionAtom,
   pipAtom,
-  store,
   // lyricAtom,
   positionInMsAtom,
 } from "./store/atoms";
@@ -216,10 +215,6 @@ export const App: React.FC = () => {
     //     }
     //   }
     // );
-
-    return () => {
-      store.save();
-    };
   }, [
     getLoop,
     getPlayingTrack,

@@ -7,10 +7,8 @@ import { getPlayingTrackAtom } from "./getters";
 import { shuffleIndexList } from "../utils";
 import { LibraryTree, Playlist, PlaylistItem } from "../types";
 
-export const store = await load("config.json", {
-  defaults: {},
-  autoSave: false,
-});
+// 값이 바뀌면 잠시 뒤 자동으로 저장되므로, 앱이 강제 종료되어도 마지막 상태가 남는다.
+export const store = await load("config.json", { defaults: {} });
 
 await invoke("refresh_allow_directory");
 

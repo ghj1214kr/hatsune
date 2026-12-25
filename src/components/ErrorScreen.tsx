@@ -10,7 +10,7 @@ const theme = createTheme({
 });
 
 const resetSavedState = async () => {
-  const store = await load("config.json", { defaults: {}, autoSave: false });
+  const store = await load("config.json", { defaults: {} });
   await store.clear();
   await store.save();
 };
