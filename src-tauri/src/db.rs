@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::Metadata as FsMetadata;
 use std::path::{MAIN_SEPARATOR, MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -11,7 +11,7 @@ use lofty::config::{ParseOptions, ParsingMode};
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, Tag, TagType};
-use notify::event::{CreateKind, EventKind, MetadataKind, ModifyKind, RemoveKind};
+use notify::event::{EventKind, ModifyKind, RenameMode};
 use notify::{ReadDirectoryChangesWatcher, RecursiveMode};
 use notify_debouncer_full::{
     DebounceEventResult, DebouncedEvent, Debouncer, FileIdMap, new_debouncer,
@@ -93,6 +93,7 @@ const UPSERT_LIBRARY_SQL: &str = "INSERT INTO library
 type WatchDebouncer = Debouncer<ReadDirectoryChangesWatcher, FileIdMap>;
 type DebouncedEventReceiver = tokio::sync::mpsc::UnboundedReceiver<DebounceEventResult>;
 pub type ProgressCallback = Arc<dyn Fn(LibraryScanProgress) + Send + Sync + 'static>;
+pub type LibraryChangedCallback = Arc<dyn Fn() + Send + Sync + 'static>;
 
 #[derive(Serialize, Clone)]
 pub struct LibraryScanProgress {
@@ -233,6 +234,54 @@ struct CoverArtCacheEntry {
     data_url: String,
 }
 
+/// 파일 시스템 이벤트 묶음에서 추려낸 라이브러리 변경 사항.
+/// Windows의 notify는 파일/폴더를 구분하지 않으므로 경로만 모아두고 반영 시점에 판별한다.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct LibraryChanges {
+    removed: BTreeSet<PathBuf>,
+    changed: BTreeSet<PathBuf>,
+}
+
+impl LibraryChanges {
+    fn from_events(events: &[DebouncedEvent]) -> Self {
+        let mut changes = Self::default();
+
+        for event in events {
+            match &event.kind {
+                EventKind::Modify(ModifyKind::Name(RenameMode::Both)) => {
+                    if let [from, to] = event.paths.as_slice() {
+                        changes.removed.insert(from.clone());
+                        changes.changed.insert(to.clone());
+                    }
+                }
+                EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(RenameMode::From)) => {
+                    changes.removed.extend(event.paths.iter().cloned());
+                }
+                EventKind::Create(_) | EventKind::Modify(ModifyKind::Name(_)) => {
+                    changes.changed.extend(event.paths.iter().cloned());
+                }
+                // 하위 항목이 바뀔 때마다 상위 폴더에도 Modify가 발생하므로 오디오 파일만 다룬다.
+                EventKind::Modify(_) => {
+                    changes.changed.extend(
+                        event
+                            .paths
+                            .iter()
+                            .filter(|path| Db::has_audio_extension(path))
+                            .cloned(),
+                    );
+                }
+                _ => {}
+            }
+        }
+
+        changes
+    }
+
+    fn is_empty(&self) -> bool {
+        self.removed.is_empty() && self.changed.is_empty()
+    }
+}
+
 #[derive(Debug)]
 pub struct Db {
     db_pool: Pool<Sqlite>,
@@ -242,7 +291,10 @@ pub struct Db {
 }
 
 impl Db {
-    pub async fn new(database_path: PathBuf) -> Result<Self> {
+    pub async fn new(
+        database_path: PathBuf,
+        on_library_changed: LibraryChangedCallback,
+    ) -> Result<Self> {
         Self::prepare_database_path(&database_path)?;
 
         let db_pool = SqlitePool::connect_with(
@@ -274,7 +326,7 @@ impl Db {
 
         let db_pool_clone = db_pool.clone();
         tokio::spawn(async move {
-            Self::read_event(db_pool_clone, rx).await;
+            Self::read_event(db_pool_clone, rx, on_library_changed).await;
         });
 
         Ok(Self {
@@ -332,7 +384,11 @@ impl Db {
         }
     }
 
-    async fn read_event(db_pool: Pool<Sqlite>, mut rx: DebouncedEventReceiver) {
+    async fn read_event(
+        db_pool: Pool<Sqlite>,
+        mut rx: DebouncedEventReceiver,
+        on_library_changed: LibraryChangedCallback,
+    ) {
         while let Some(result) = rx.recv().await {
             let events = match result {
                 Ok(events) => events,
@@ -344,77 +400,50 @@ impl Db {
                 }
             };
 
-            for event in events {
-                Self::handle_event(&db_pool, &event).await;
-            }
-        }
-    }
-
-    async fn handle_event(db_pool: &Pool<Sqlite>, event: &DebouncedEvent) {
-        match &event.kind {
-            EventKind::Create(CreateKind::File) => {
-                Self::upsert_event_audio_files(db_pool, event).await;
-            }
-            EventKind::Modify(ModifyKind::Metadata(MetadataKind::WriteTime)) => {
-                Self::upsert_event_audio_files(db_pool, event).await;
-            }
-            EventKind::Remove(RemoveKind::File) => {
-                Self::delete_event_audio_files(db_pool, event).await;
-            }
-            EventKind::Remove(RemoveKind::Folder) => {
-                Self::delete_event_folders(db_pool, event).await;
-            }
-            _ => {}
-        }
-    }
-
-    async fn upsert_event_audio_files(db_pool: &Pool<Sqlite>, event: &DebouncedEvent) {
-        for audio_file_path in Self::audio_file_paths_from_event(event, true) {
-            if let Err(e) = Self::upsert_library_file(db_pool, audio_file_path).await {
-                eprintln!(
-                    "ERROR: Failed to upsert library entry {:?}: {}",
-                    audio_file_path, e
-                );
-            }
-        }
-    }
-
-    async fn delete_event_audio_files(db_pool: &Pool<Sqlite>, event: &DebouncedEvent) {
-        for audio_file_path in Self::audio_file_paths_from_event(event, false) {
-            let Some(path) = audio_file_path.to_str() else {
-                eprintln!("ERROR: Invalid UTF-8 path: {:?}", audio_file_path);
+            let changes = LibraryChanges::from_events(&events);
+            if changes.is_empty() {
                 continue;
+            }
+
+            let updated = match Self::apply_library_changes(&db_pool, changes).await {
+                Ok(updated) => updated,
+                Err(e) => {
+                    eprintln!("ERROR: Failed to apply file system changes: {}", e);
+                    // 일부만 반영되었을 수 있으므로 화면은 다시 읽게 한다.
+                    true
+                }
             };
 
-            if let Err(e) = query("DELETE FROM library WHERE path = ?1")
-                .bind(path)
-                .execute(db_pool)
-                .await
-            {
-                eprintln!("ERROR: Failed to delete from library: {}", e);
+            if updated {
+                on_library_changed();
             }
         }
     }
 
-    async fn delete_event_folders(db_pool: &Pool<Sqlite>, event: &DebouncedEvent) {
-        for folder_path in event.paths.iter().filter_map(|path| path.to_str()) {
-            if let Err(e) = Self::delete_library_folder(db_pool, folder_path).await {
-                eprintln!("ERROR: Failed to delete folder from library: {}", e);
-            }
-        }
-    }
+    /// 삭제를 먼저 반영한 뒤 추가/변경된 경로를 다시 읽는다. DB가 바뀌었으면 true를 반환한다.
+    async fn apply_library_changes(
+        db_pool: &Pool<Sqlite>,
+        changes: LibraryChanges,
+    ) -> Result<bool> {
+        let mut updated = Self::delete_library_paths(db_pool, &changes.removed).await?;
 
-    fn audio_file_paths_from_event(
-        event: &DebouncedEvent,
-        require_existing_file: bool,
-    ) -> impl Iterator<Item = &Path> {
-        event
-            .paths
+        let library_paths = Self::load_library_paths(db_pool).await?;
+        let changed_paths = changes
+            .changed
             .iter()
-            .map(|path| path.as_path())
-            .filter(move |path| {
-                (!require_existing_file || path.is_file()) && Self::has_audio_extension(path)
-            })
+            .filter(|path| library_paths.iter().any(|root| path.starts_with(root)))
+            .filter(|path| path.exists())
+            .filter_map(|path| path.to_str().map(str::to_string))
+            .collect::<Vec<_>>();
+
+        // 폴더가 통째로 옮겨지면 하위 파일의 이벤트는 오지 않으므로 폴더는 직접 탐색한다.
+        let modified_time_map = Self::collect_modified_time_map(changed_paths, None).await?;
+        if !modified_time_map.is_empty() {
+            Self::upsert_library_entries(db_pool, &modified_time_map, None).await?;
+            updated = true;
+        }
+
+        Ok(updated)
     }
 
     fn has_audio_extension(file_path: &Path) -> bool {
@@ -579,10 +608,6 @@ impl Db {
         }
     }
 
-    fn get_modified_time(file_path: &Path) -> Result<i64> {
-        Self::modified_time_from_metadata(&file_path.metadata()?)
-    }
-
     fn emit_progress(progress: Option<&ProgressCallback>, payload: LibraryScanProgress) {
         if let Some(progress) = progress {
             progress(payload);
@@ -681,39 +706,6 @@ impl Db {
         Ok(modified_time_map)
     }
 
-    async fn upsert_library_file(db_pool: &Pool<Sqlite>, path: &Path) -> Result<()> {
-        let path = path
-            .to_str()
-            .ok_or_else(|| anyhow::anyhow!("Invalid UTF-8 path: {:?}", path))?
-            .to_string();
-        let entry = Self::load_library_entry(path).await?;
-
-        Self::upsert_library_entry(db_pool, &entry.path, entry.modified_time, &entry.metadata).await
-    }
-
-    async fn upsert_library_entry(
-        db_pool: &Pool<Sqlite>,
-        path: &str,
-        modified_time: i64,
-        metadata: &Metadata,
-    ) -> Result<()> {
-        query(UPSERT_LIBRARY_SQL)
-            .bind(path)
-            .bind(modified_time)
-            .bind(&metadata.title)
-            .bind(&metadata.artist)
-            .bind(&metadata.album)
-            .bind(metadata.year)
-            .bind(metadata.track_number)
-            .bind(metadata.disk)
-            .bind(metadata.duration)
-            .bind(metadata.bitrate)
-            .execute(db_pool)
-            .await?;
-
-        Ok(())
-    }
-
     async fn upsert_library_entries(
         db_pool: &Pool<Sqlite>,
         modified_time_map: &HashMap<String, i64>,
@@ -764,21 +756,6 @@ impl Db {
 
         transaction.commit().await?;
         Ok(())
-    }
-
-    async fn load_library_entry(path: String) -> Result<LibraryEntry> {
-        tokio::task::spawn_blocking(move || {
-            let path_ref = Path::new(&path);
-            let modified_time = Self::get_modified_time(path_ref)?;
-            let metadata = Self::get_metadata(path_ref)?;
-
-            Ok(LibraryEntry {
-                path,
-                modified_time,
-                metadata,
-            })
-        })
-        .await?
     }
 
     async fn load_library_entries(
@@ -853,14 +830,30 @@ impl Db {
         .await?
     }
 
-    async fn delete_library_folder(db_pool: &Pool<Sqlite>, folder_path: &str) -> Result<()> {
-        query("DELETE FROM library WHERE path = ?1 OR path LIKE ?2 ESCAPE '!'")
-            .bind(folder_path)
-            .bind(Self::descendant_like_pattern(folder_path))
-            .execute(db_pool)
-            .await?;
+    /// 각 경로와 그 하위 항목을 모두 삭제하고, 실제로 삭제된 항목이 있는지 반환한다.
+    async fn delete_library_paths(
+        db_pool: &Pool<Sqlite>,
+        paths: &BTreeSet<PathBuf>,
+    ) -> Result<bool> {
+        if paths.is_empty() {
+            return Ok(false);
+        }
 
-        Ok(())
+        let mut transaction = db_pool.begin().await?;
+        let mut deleted = 0;
+
+        for path in paths.iter().filter_map(|path| path.to_str()) {
+            deleted += query("DELETE FROM library WHERE path = ?1 OR path LIKE ?2 ESCAPE '!'")
+                .bind(path)
+                .bind(Self::descendant_like_pattern(path))
+                .execute(&mut *transaction)
+                .await
+                .with_context(|| format!("Failed to delete library path {}", path))?
+                .rows_affected();
+        }
+
+        transaction.commit().await?;
+        Ok(deleted > 0)
     }
 
     fn descendant_like_pattern(path: &str) -> String {
@@ -876,29 +869,43 @@ impl Db {
         format!("{}%", escaped)
     }
 
-    pub async fn refresh_library(&mut self, progress: Option<ProgressCallback>) -> Result<()> {
+    /// 디스크와 DB를 비교해 달라진 항목만 반영하고, 바뀐 내용이 있는지 반환한다.
+    pub async fn refresh_library(&self, progress: Option<ProgressCallback>) -> Result<bool> {
         Self::emit_progress(
             progress.as_ref(),
             LibraryScanProgress::new("started", 0, None, "라이브러리 갱신을 시작합니다.", None),
         );
-        self.sync_library_entries(progress.clone()).await?;
+        let updated = self.sync_library_entries(progress.clone()).await?;
         Self::emit_progress(
             progress.as_ref(),
             LibraryScanProgress::new("completed", 1, Some(1), "라이브러리 갱신 완료", None),
         );
-        Ok(())
+        Ok(updated)
     }
 
-    async fn sync_library_entries(&self, progress: Option<ProgressCallback>) -> Result<()> {
-        let mut library_paths = self.library_paths.iter().cloned().collect::<Vec<_>>();
-        library_paths.sort();
-        let modified_time_map =
-            Self::collect_modified_time_map(library_paths, progress.clone()).await?;
-
+    async fn sync_library_entries(&self, progress: Option<ProgressCallback>) -> Result<bool> {
+        // 스캔 도중 파일 감시가 추가한 항목을 삭제 대상으로 오인하지 않도록 DB를 먼저 읽는다.
         let stored_modified_time_map = Self::load_library_modified_time_map(&self.db_pool).await?;
+
+        let library_paths = self.get_library_paths();
+        let (available_paths, unavailable_paths) = tokio::task::spawn_blocking(move || {
+            library_paths
+                .into_iter()
+                .partition::<Vec<_>, _>(|path| Path::new(path).is_dir())
+        })
+        .await?;
+        let modified_time_map =
+            Self::collect_modified_time_map(available_paths, progress.clone()).await?;
+
+        // 연결이 끊긴 드라이브 등 접근할 수 없는 폴더의 항목은 삭제하지 않고 남겨둔다.
         let mut stale_paths = stored_modified_time_map
             .keys()
             .filter(|path| !modified_time_map.contains_key(*path))
+            .filter(|path| {
+                !unavailable_paths
+                    .iter()
+                    .any(|root| Path::new(path).starts_with(root))
+            })
             .cloned()
             .collect::<Vec<_>>();
         stale_paths.sort_unstable();
@@ -913,7 +920,7 @@ impl Db {
         Self::delete_library_files(&self.db_pool, &stale_paths, progress.clone()).await?;
         Self::upsert_library_entries(&self.db_pool, &changed_modified_time_map, progress.clone())
             .await?;
-        Ok(())
+        Ok(!stale_paths.is_empty() || !changed_modified_time_map.is_empty())
     }
 
     async fn load_library_modified_time_map(
@@ -1258,6 +1265,132 @@ impl Db {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use notify::Event;
+    use notify::event::{CreateKind, RemoveKind};
+    use std::time::Instant;
+
+    fn event(kind: EventKind, paths: &[&str]) -> DebouncedEvent {
+        let event = paths
+            .iter()
+            .fold(Event::new(kind), |event, path| event.add_path(path.into()));
+        DebouncedEvent::new(event, Instant::now())
+    }
+
+    fn path_set(paths: &[&str]) -> BTreeSet<PathBuf> {
+        paths.iter().map(PathBuf::from).collect()
+    }
+
+    fn write_wav(path: &Path) {
+        let data = [128u8; 800];
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+        wav.extend_from_slice(&8000u32.to_le_bytes());
+        wav.extend_from_slice(&8000u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&8u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(&data);
+        std::fs::write(path, wav).unwrap();
+    }
+
+    #[test]
+    fn windows_event_kinds_are_collected() {
+        let changes = LibraryChanges::from_events(&[
+            event(EventKind::Create(CreateKind::Any), &["new.mp3"]),
+            event(EventKind::Modify(ModifyKind::Any), &["edited.mp3"]),
+            event(EventKind::Modify(ModifyKind::Any), &["parent-folder"]),
+            event(EventKind::Remove(RemoveKind::Any), &["deleted.mp3"]),
+            event(
+                EventKind::Modify(ModifyKind::Name(RenameMode::Both)),
+                &["old", "renamed"],
+            ),
+            event(
+                EventKind::Modify(ModifyKind::Name(RenameMode::From)),
+                &["moved-out"],
+            ),
+            event(
+                EventKind::Modify(ModifyKind::Name(RenameMode::To)),
+                &["moved-in"],
+            ),
+        ]);
+
+        assert_eq!(
+            changes.changed,
+            path_set(&["new.mp3", "edited.mp3", "renamed", "moved-in"])
+        );
+        assert_eq!(
+            changes.removed,
+            path_set(&["deleted.mp3", "old", "moved-out"])
+        );
+    }
+
+    /// 실제 파일 감시를 거쳐 추가/삭제/이름 변경/폴더 이동이 DB에 반영되는지 확인한다.
+    #[test]
+    fn watcher_syncs_file_system_changes() {
+        let base = std::env::temp_dir().join(format!("hatsune-watcher-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let music = base.join("music");
+        let outside = base.join("outside");
+        for folder in [&music.join("before"), &outside.join("album")] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        write_wav(&music.join("deleted.wav"));
+        write_wav(&music.join("kept.wav"));
+        write_wav(&music.join("before").join("a.wav"));
+        write_wav(&outside.join("album").join("b.wav"));
+
+        tauri::async_runtime::block_on(async {
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            let mut db = Db::new(
+                base.join("database.db"),
+                Arc::new(move || {
+                    let _ = tx.send(());
+                }),
+            )
+            .await
+            .unwrap();
+            db.set_library(vec![music.to_str().unwrap().to_string()], None)
+                .await
+                .unwrap();
+
+            std::fs::remove_file(music.join("deleted.wav")).unwrap();
+            std::fs::rename(music.join("before"), music.join("after")).unwrap();
+            std::fs::rename(outside.join("album"), music.join("album")).unwrap();
+            write_wav(&music.join("created.wav"));
+
+            let expected = [
+                music.join("after").join("a.wav"),
+                music.join("album").join("b.wav"),
+                music.join("created.wav"),
+                music.join("kept.wav"),
+            ]
+            .map(|path| path.to_str().unwrap().to_string())
+            .into_iter()
+            .collect::<BTreeSet<_>>();
+
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let mut stored = BTreeSet::new();
+            while stored != expected && Instant::now() < deadline {
+                let _ = tokio::time::timeout(Duration::from_secs(1), rx.recv()).await;
+                stored = Db::load_library_modified_time_map(&db.db_pool)
+                    .await
+                    .unwrap()
+                    .into_keys()
+                    .collect();
+            }
+
+            db.close().await.unwrap();
+            assert_eq!(stored, expected);
+        });
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn audio_extensions_are_case_insensitive() {
@@ -1307,5 +1440,56 @@ mod tests {
 
         assert!(serialized.get("trackList").is_some());
         assert!(serialized.get("tracks").is_none());
+    }
+
+    /// 앱이 꺼져 있는 동안의 변경은 반영하되, 접근할 수 없는 폴더의 항목은 유지한다.
+    #[test]
+    fn refresh_applies_offline_changes_and_keeps_unavailable_roots() {
+        let base = std::env::temp_dir().join(format!("hatsune-refresh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let music = base.join("music");
+        let external = base.join("external");
+        std::fs::create_dir_all(&music).unwrap();
+        std::fs::create_dir_all(&external).unwrap();
+        write_wav(&music.join("deleted.wav"));
+        write_wav(&external.join("kept.wav"));
+
+        tauri::async_runtime::block_on(async {
+            let open = || Db::new(base.join("database.db"), Arc::new(|| {}));
+
+            let mut db = open().await.unwrap();
+            db.set_library(
+                [&music, &external]
+                    .map(|path| path.to_str().unwrap().to_string())
+                    .to_vec(),
+                None,
+            )
+            .await
+            .unwrap();
+            db.close().await.unwrap();
+            drop(db);
+
+            std::fs::remove_file(music.join("deleted.wav")).unwrap();
+            write_wav(&music.join("created.wav"));
+            std::fs::remove_dir_all(&external).unwrap();
+
+            let db = open().await.unwrap();
+            assert!(db.refresh_library(None).await.unwrap());
+            assert!(!db.refresh_library(None).await.unwrap());
+
+            let stored = Db::load_library_modified_time_map(&db.db_pool)
+                .await
+                .unwrap()
+                .into_keys()
+                .map(PathBuf::from)
+                .collect::<BTreeSet<_>>();
+            db.close().await.unwrap();
+            assert_eq!(
+                stored,
+                BTreeSet::from([music.join("created.wav"), external.join("kept.wav")])
+            );
+        });
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -1,15 +1,19 @@
 import { atom } from "jotai";
+import { invoke } from "@tauri-apps/api/core";
 import {
   audioAtom,
+  libraryAtom,
   playingIndexAtom,
   playingIndexListAtom,
   playingListAtom,
   playlistsAtom,
   positionAtom,
+  selectedLibraryNodeAtom,
+  selectedPlaylistAtom,
   shuffleAtom,
 } from "./atoms";
 
-import { Playlist } from "../types";
+import { LibraryTree, Playlist, PlaylistItem } from "../types";
 
 import { shuffleIndexList } from "../utils";
 
@@ -26,6 +30,35 @@ export const setPlaylistsAtom = atom(
     set(playlistsAtom, playlists);
   },
 );
+
+// 파일 시스템 변경이 DB에 반영된 뒤 라이브러리 트리와 선택된 목록을 다시 읽는다.
+export const refreshLibraryAtom = atom(null, async (get, set) => {
+  set(libraryAtom, await invoke<LibraryTree[]>("get_library"));
+
+  const selectedNode = get(selectedLibraryNodeAtom);
+  if (selectedNode.length === 0) {
+    return;
+  }
+  const trackList = await invoke<PlaylistItem[]>("get_selected_library", {
+    path: selectedNode,
+  });
+  if (get(selectedLibraryNodeAtom) !== selectedNode) {
+    return;
+  }
+  // 목록이 교체되면 스크롤이 맨 위로 돌아가므로 실제로 바뀐 경우에만 갱신한다.
+  const currentTrackList = get(playlistsAtom).find(
+    (playlist) => playlist.uid === "library",
+  )?.trackList;
+  if (JSON.stringify(currentTrackList) === JSON.stringify(trackList)) {
+    return;
+  }
+
+  const playlist = { name: "라이브러리", uid: "library", trackList };
+  set(setPlaylistsAtom, playlist);
+  if (get(selectedPlaylistAtom)?.uid === "library") {
+    set(selectedPlaylistAtom, playlist);
+  }
+});
 
 export const toPreviousTrackAtom = atom(null, (get, set) => {
   if (get(positionAtom).time > 3) {

@@ -5,6 +5,14 @@ export type LibraryTree = {
   children: LibraryTree[];
 };
 
+export type LibraryScanProgress = {
+  phase: string;
+  current: number;
+  total: number | null;
+  message: string;
+  path: string | null;
+};
+
 export type Playlist = {
   name: string;
   uid: string;

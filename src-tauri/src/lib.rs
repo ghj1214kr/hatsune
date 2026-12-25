@@ -7,6 +7,7 @@ use tokio::sync::RwLock;
 
 static DB: OnceLock<Arc<RwLock<db::Db>>> = OnceLock::new();
 const LIBRARY_SCAN_PROGRESS_EVENT: &str = "library_scan_progress";
+const LIBRARY_CHANGED_EVENT: &str = "library_changed";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -22,7 +23,11 @@ pub fn run() {
                     .app_data_dir()
                     .expect("Failed to resolve app data directory")
                     .join("database.db");
-                let db = db::Db::new(database_path)
+                let app_handle = app.handle().clone();
+                let on_library_changed = Arc::new(move || {
+                    let _ = app_handle.emit(LIBRARY_CHANGED_EVENT, ());
+                });
+                let db = db::Db::new(database_path, on_library_changed)
                     .await
                     .expect("Failed to initialize Db");
                 DB.set(Arc::new(RwLock::new(db))).unwrap();
@@ -70,9 +75,10 @@ async fn refresh_allow_directory(app_handle: tauri::AppHandle) -> Result<(), Str
 }
 
 #[tauri::command]
-async fn refresh_library(app_handle: tauri::AppHandle) -> Result<(), String> {
+async fn refresh_library(app_handle: tauri::AppHandle) -> Result<bool, String> {
     let sync_db = DB.get().expect("SyncDb not initialized");
-    let mut sync_db = sync_db.write().await;
+    // 스캔 중에도 커버아트 등 다른 조회가 막히지 않도록 읽기 락만 사용한다.
+    let sync_db = sync_db.read().await;
     let progress = library_scan_progress_callback(app_handle);
     sync_db
         .refresh_library(Some(progress))

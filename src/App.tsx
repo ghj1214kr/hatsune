@@ -14,6 +14,7 @@ import { useAtomCallback } from "jotai/utils";
 import { SnackbarProvider } from "notistack";
 
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 import "pretendard-jp/dist/web/variable/pretendardvariable-jp.css";
 
@@ -35,7 +36,11 @@ import {
   positionInMsAtom,
 } from "./store/atoms";
 import { getPlayingTrackAtom } from "./store/getters";
-import { toNextTrackAtom, toPreviousTrackAtom } from "./store/actions";
+import {
+  refreshLibraryAtom,
+  toNextTrackAtom,
+  toPreviousTrackAtom,
+} from "./store/actions";
 // import { lyricParser } from "./utils";
 
 const theme = createTheme({
@@ -68,6 +73,7 @@ export const App: React.FC = () => {
   );
   const toPreviousTrack = useSetAtom(toPreviousTrackAtom);
   const toNextTrack = useSetAtom(toNextTrackAtom);
+  const refreshLibrary = useSetAtom(refreshLibraryAtom);
   const [coverArt, setCoverArt] = useAtom(coverArtAtom);
   const setPositionInMs = useSetAtom(positionInMsAtom);
   // const setLyric = useSetAtom(lyricAtom);
@@ -79,6 +85,7 @@ export const App: React.FC = () => {
 
   const isFirstRender = useRef(true);
   const changeTrackDelay = useRef(false);
+  const startupRefreshed = useRef(false);
 
   const collapsedLayout = useMediaQuery("(max-aspect-ratio: 4/3)");
 
@@ -217,6 +224,24 @@ export const App: React.FC = () => {
 
     return () => {
       store.save();
+    };
+  }, []);
+
+  useEffect(() => {
+    const unlisten = listen("library_changed", () => {
+      refreshLibrary().catch(console.error);
+    });
+
+    // 앱이 꺼져 있는 동안 바뀐 파일을 백그라운드에서 반영한다.
+    if (!startupRefreshed.current) {
+      startupRefreshed.current = true;
+      invoke<boolean>("refresh_library")
+        .then((updated) => (updated ? refreshLibrary() : undefined))
+        .catch(console.error);
+    }
+
+    return () => {
+      unlisten.then((stop) => stop());
     };
   }, []);
 
