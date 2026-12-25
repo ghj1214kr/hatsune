@@ -33,12 +33,8 @@ import {
   positionInMsAtom,
 } from "./store/atoms";
 import { getPlayingTrackAtom } from "./store/getters";
-import {
-  refreshLibraryAtom,
-  toNextTrackAtom,
-  toPreviousTrackAtom,
-  trackEndedAtom,
-} from "./store/actions";
+import { refreshLibraryAtom, trackEndedAtom } from "./store/actions";
+import { useMediaControls } from "./useMediaControls";
 // import { lyricParser } from "./utils";
 
 const theme = createTheme({
@@ -63,8 +59,6 @@ export const App: React.FC = () => {
   const setPosition = useSetAtom(positionAtom);
   const playingTrack = useAtomValue(getPlayingTrackAtom);
   const getPlayingTrack = useAtomCallback(useCallback((get) => get(getPlayingTrackAtom), []));
-  const toPreviousTrack = useSetAtom(toPreviousTrackAtom);
-  const toNextTrack = useSetAtom(toNextTrackAtom);
   const onTrackEnded = useSetAtom(trackEndedAtom);
   const refreshLibrary = useSetAtom(refreshLibraryAtom);
   const [coverArt, setCoverArt] = useAtom(coverArtAtom);
@@ -78,8 +72,9 @@ export const App: React.FC = () => {
 
   const isFirstRender = useRef(true);
   const initialTrack = useRef(playingTrack);
-  const changeTrackDelay = useRef(false);
   const startupRefreshed = useRef(false);
+
+  useMediaControls();
 
   const collapsedLayout = useMediaQuery("(max-aspect-ratio: 4/3)");
 
@@ -109,32 +104,6 @@ export const App: React.FC = () => {
       });
       setPositionInMs(audio.currentTime);
     };
-    navigator.mediaSession.setActionHandler("previoustrack", () => {
-      if (!changeTrackDelay.current) {
-        toPreviousTrack();
-        changeTrackDelay.current = true;
-        setTimeout(() => {
-          changeTrackDelay.current = false;
-        }, 100);
-      }
-    });
-    navigator.mediaSession.setActionHandler("nexttrack", () => {
-      if (!changeTrackDelay.current) {
-        toNextTrack();
-        changeTrackDelay.current = true;
-        setTimeout(() => {
-          changeTrackDelay.current = false;
-        }, 100);
-      }
-    });
-    navigator.mediaSession.setActionHandler("stop", () => {
-      setPlaying(false);
-      audio.currentTime = 0;
-    });
-    navigator.mediaSession.setActionHandler("seekto", (event) => {
-      audio.currentTime = event.seekTime ?? 0;
-    });
-
     document.addEventListener("contextmenu", (event) => {
       event.preventDefault();
     });
@@ -215,15 +184,7 @@ export const App: React.FC = () => {
     //     }
     //   }
     // );
-  }, [
-    getPlayingTrack,
-    onTrackEnded,
-    setPlaying,
-    setPosition,
-    setPositionInMs,
-    toNextTrack,
-    toPreviousTrack,
-  ]);
+  }, [getPlayingTrack, onTrackEnded, setPlaying, setPosition, setPositionInMs]);
 
   useEffect(() => {
     const unlisten = listen("library_changed", () => {

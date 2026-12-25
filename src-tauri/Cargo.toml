@@ -35,6 +35,16 @@ natord = "1.0.9"
 lofty = "0.25.1"
 mime_guess = "2.0.5"
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+  "Foundation",
+  "Media",
+  "Storage_Streams",
+  "Win32_Foundation",
+  "Win32_System_WinRT",
+  "Win32_UI_Shell",
+] }
+
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1.53.1", features = ["macros"] }

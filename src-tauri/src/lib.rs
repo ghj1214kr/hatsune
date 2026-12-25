@@ -1,4 +1,6 @@
 mod db;
+#[cfg(windows)]
+mod media_controls;
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -12,10 +14,16 @@ use tauri::{Emitter, Manager};
 static DB: OnceLock<Result<db::Db, String>> = OnceLock::new();
 const LIBRARY_SCAN_PROGRESS_EVENT: &str = "library_scan_progress";
 const LIBRARY_CHANGED_EVENT: &str = "library_changed";
+#[cfg(windows)]
+const MEDIA_ACTION_EVENT: &str = "media_action";
 const EXIT_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    #[cfg(windows)]
+    media_controls::set_app_id(&context.config().identifier);
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
@@ -27,6 +35,12 @@ pub fn run() {
                 eprintln!("ERROR: Failed to initialize Db: {e:#}");
             }
             let _ = DB.set(db.map_err(error_message));
+
+            // 미디어 컨트롤이 없어도 음악은 들을 수 있으므로 기록만 남긴다.
+            #[cfg(windows)]
+            if let Err(e) = register_media_controls(app.handle()) {
+                eprintln!("ERROR: Failed to register media controls: {e:#}");
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -44,9 +58,13 @@ pub fn run() {
             add_to_playlist,
             remove_from_playlist,
             move_playlist,
-            move_in_playlist
+            move_in_playlist,
+            #[cfg(windows)]
+            set_media_track,
+            #[cfg(windows)]
+            set_media_state
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running tauri application");
 
     app.run(|_app_handle, event| {
@@ -73,6 +91,19 @@ async fn open_db(app_handle: &tauri::AppHandle) -> anyhow::Result<db::Db> {
     db::Db::new(&database_path, on_library_changed)
         .await
         .with_context(|| format!("Failed to open {}", database_path.display()))
+}
+
+#[cfg(windows)]
+fn register_media_controls(app_handle: &tauri::AppHandle) -> anyhow::Result<()> {
+    let window = app_handle
+        .get_webview_window("main")
+        .context("Main window does not exist")?;
+    let event_handle = app_handle.clone();
+    let controls = media_controls::MediaControls::new(window.hwnd()?, move |action| {
+        let _ = event_handle.emit(MEDIA_ACTION_EVENT, action);
+    })?;
+    app_handle.manage(controls);
+    Ok(())
 }
 
 fn db() -> Result<&'static db::Db, String> {
@@ -204,4 +235,37 @@ async fn move_in_playlist(
         .move_in_playlist(&uid, &path, before.as_deref())
         .await
         .map_err(error_message)
+}
+
+#[cfg(windows)]
+#[tauri::command]
+async fn set_media_track(
+    app_handle: tauri::AppHandle,
+    track: Option<media_controls::MediaTrack>,
+) -> Result<(), String> {
+    let Some(controls) = app_handle.try_state::<media_controls::MediaControls>() else {
+        return Ok(());
+    };
+    let cover = match &track {
+        // 커버를 읽지 못해도 제목은 표시한다.
+        Some(track) => get_cover_art(PathBuf::from(&track.path))
+            .await
+            .unwrap_or_default(),
+        None => String::new(),
+    };
+    controls
+        .set_track(track.as_ref(), &cover)
+        .map_err(error_message)
+}
+
+#[cfg(windows)]
+#[tauri::command]
+async fn set_media_state(
+    app_handle: tauri::AppHandle,
+    state: media_controls::MediaState,
+) -> Result<(), String> {
+    match app_handle.try_state::<media_controls::MediaControls>() {
+        Some(controls) => controls.set_state(&state).map_err(error_message),
+        None => Ok(()),
+    }
 }

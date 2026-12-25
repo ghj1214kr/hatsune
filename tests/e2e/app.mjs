@@ -1,12 +1,12 @@
 // 테스트용으로 빌드한 앱을 실행하고 WebView2의 디버깅 포트로 조작한다.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 
 export { sleep };
 
@@ -68,7 +68,7 @@ export function resetData() {
 }
 
 /** 제목 태그가 파일 이름과 같은 무음 WAV를 만든다. `name`에는 폴더를 넣을 수 있다. */
-export function writeTrack(name, seconds = 60) {
+export function writeTrack(name, seconds = 60, { artist = "", album = "" } = {}) {
   const chunk = (id, ...data) => {
     const body = Buffer.concat(data);
     const size = Buffer.alloc(4);
@@ -91,10 +91,23 @@ export function writeTrack(name, seconds = 60) {
       "RIFF",
       Buffer.from("WAVE"),
       chunk("fmt ", format),
-      chunk("LIST", Buffer.from("INFO"), chunk("INAM", Buffer.from(`${path.basename(name)}\0`))),
+      chunk(
+        "LIST",
+        Buffer.from("INFO"),
+        chunk("INAM", Buffer.from(`${path.basename(name)}\0`)),
+        chunk("IART", Buffer.from(`${artist}\0`)),
+        chunk("IPRD", Buffer.from(`${album}\0`)),
+      ),
       chunk("data", Buffer.alloc(8000 * seconds, 128)),
     ),
   );
+}
+
+/** 폴더에 커버 이미지를 넣는다. */
+export function writeCover(folder) {
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  fs.writeFileSync(path.join(MUSIC_DIR, folder, "cover.png"), Buffer.from(png, "base64"));
 }
 
 export function deleteTrack(name) {
@@ -366,6 +379,29 @@ export class App {
       true,
       `${title}의 재생 위치가 움직여야 한다`,
     );
+  }
+
+  /**
+   * Windows의 미디어 컨트롤에 표시된 이 앱의 재생 정보. 재생하는 곡이 없으면 null이다.
+   * `action`(play, pause, previous, next, seek)을 주면 미디어 컨트롤의 버튼을 먼저 누른다.
+   */
+  async mediaSession(action = "", position = 0) {
+    const script = path.join(import.meta.dirname, "media-session.ps1");
+    const { stdout } = await promisify(execFile)("powershell.exe", [
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      script,
+      "-AppId",
+      identifier,
+      "-Action",
+      action,
+      "-Position",
+      String(position),
+    ]);
+    return JSON.parse(stdout);
   }
 
   /** 라이브러리 트리에 보이는 항목들. */
