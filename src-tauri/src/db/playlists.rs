@@ -13,10 +13,10 @@ pub struct Playlist {
 }
 
 impl Db {
-    /// 모든 플레이리스트를 만든 순서대로 반환한다.
+    /// 모든 플레이리스트를 탭 순서대로 반환한다.
     pub async fn get_playlists(&self) -> Result<Vec<Playlist>> {
         let names: Vec<(String, String)> =
-            query_as("SELECT uid, name FROM playlists ORDER BY rowid")
+            query_as("SELECT uid, name FROM playlists ORDER BY position, rowid")
                 .fetch_all(&self.pool)
                 .await?;
 
@@ -43,12 +43,42 @@ impl Db {
     }
 
     pub async fn create_playlist(&self, uid: &str, name: &str) -> Result<()> {
-        query("INSERT INTO playlists (uid, name) VALUES (?1, ?2)")
-            .bind(uid)
-            .bind(name)
-            .execute(&self.pool)
-            .await
-            .with_context(|| format!("Failed to create playlist {name}"))?;
+        query(
+            "INSERT INTO playlists (uid, name, position)
+            VALUES (?1, ?2, (SELECT COALESCE(MAX(position) + 1, 0) FROM playlists))",
+        )
+        .bind(uid)
+        .bind(name)
+        .execute(&self.pool)
+        .await
+        .with_context(|| format!("Failed to create playlist {name}"))?;
+        Ok(())
+    }
+
+    /// 플레이리스트를 `before` 앞으로 옮긴다. `before`가 없으면 맨 뒤로 옮긴다.
+    pub async fn move_playlist(&self, uid: &str, before: Option<&str>) -> Result<()> {
+        let mut transaction = self.pool.begin().await?;
+        query(
+            "UPDATE playlists SET position = position + 1
+            WHERE position >= (SELECT position FROM playlists WHERE uid = ?1)",
+        )
+        .bind(before)
+        .execute(&mut *transaction)
+        .await?;
+        // 뒤의 항목을 하나씩 밀었으므로 before 바로 앞자리가 비어 있다.
+        query(
+            "UPDATE playlists SET position = CASE
+                WHEN ?2 IS NULL THEN (SELECT MAX(position) + 1 FROM playlists)
+                ELSE (SELECT position - 1 FROM playlists WHERE uid = ?2)
+            END
+            WHERE uid = ?1",
+        )
+        .bind(uid)
+        .bind(before)
+        .execute(&mut *transaction)
+        .await
+        .context("Failed to move playlist")?;
+        transaction.commit().await?;
         Ok(())
     }
 
@@ -103,6 +133,45 @@ impl Db {
             .execute(&self.pool)
             .await
             .with_context(|| format!("Failed to remove {path} from playlist"))?;
+        self.get_playlist_tracks(uid).await
+    }
+
+    /// 곡을 `before` 앞으로 옮기고, 바뀐 곡 목록을 반환한다. `before`가 없으면 맨 뒤로 옮긴다.
+    pub async fn move_in_playlist(
+        &self,
+        uid: &str,
+        path: &str,
+        before: Option<&str>,
+    ) -> Result<Vec<Track>> {
+        let mut transaction = self.pool.begin().await?;
+        query(
+            "UPDATE playlist_tracks SET position = position + 1
+            WHERE playlist_uid = ?1 AND position >= (
+                SELECT position FROM playlist_tracks WHERE playlist_uid = ?1 AND path = ?2
+            )",
+        )
+        .bind(uid)
+        .bind(before)
+        .execute(&mut *transaction)
+        .await?;
+        // 뒤의 항목을 하나씩 밀었으므로 before 바로 앞자리가 비어 있다.
+        query(
+            "UPDATE playlist_tracks SET position = CASE
+                WHEN ?3 IS NULL
+                THEN (SELECT MAX(position) + 1 FROM playlist_tracks WHERE playlist_uid = ?1)
+                ELSE (
+                    SELECT position - 1 FROM playlist_tracks WHERE playlist_uid = ?1 AND path = ?3
+                )
+            END
+            WHERE playlist_uid = ?1 AND path = ?2",
+        )
+        .bind(uid)
+        .bind(path)
+        .bind(before)
+        .execute(&mut *transaction)
+        .await
+        .with_context(|| format!("Failed to move {path} in playlist"))?;
+        transaction.commit().await?;
         self.get_playlist_tracks(uid).await
     }
 }

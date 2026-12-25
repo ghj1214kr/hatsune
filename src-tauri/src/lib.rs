@@ -42,7 +42,9 @@ pub fn run() {
             rename_playlist,
             delete_playlist,
             add_to_playlist,
-            remove_from_playlist
+            remove_from_playlist,
+            move_playlist,
+            move_in_playlist
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -180,6 +182,26 @@ async fn add_to_playlist(uid: String, path: String) -> Result<Vec<db::Track>, St
 async fn remove_from_playlist(uid: String, path: String) -> Result<Vec<db::Track>, String> {
     db()?
         .remove_from_playlist(&uid, &path)
+        .await
+        .map_err(error_message)
+}
+
+#[tauri::command]
+async fn move_playlist(uid: String, before: Option<String>) -> Result<(), String> {
+    db()?
+        .move_playlist(&uid, before.as_deref())
+        .await
+        .map_err(error_message)
+}
+
+#[tauri::command]
+async fn move_in_playlist(
+    uid: String,
+    path: String,
+    before: Option<String>,
+) -> Result<Vec<db::Track>, String> {
+    db()?
+        .move_in_playlist(&uid, &path, before.as_deref())
         .await
         .map_err(error_message)
 }

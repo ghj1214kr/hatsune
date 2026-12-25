@@ -566,6 +566,54 @@ mod tests {
         db.close().await;
     }
 
+    #[tokio::test]
+    async fn playlists_and_their_tracks_are_reordered() {
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("music");
+        std::fs::create_dir_all(&music).unwrap();
+        for name in ["1.wav", "2.wav", "3.wav"] {
+            write_wav(&music.join(name));
+        }
+        let path = |name: &str| string(&music.join(name));
+
+        let db = open(dir.path()).await;
+        db.set_library(vec![string(&music)], Progress::none())
+            .await
+            .unwrap();
+        for name in ["A", "B", "C"] {
+            db.create_playlist(name, name).await.unwrap();
+        }
+        for uid in ["A", "B"] {
+            db.add_to_playlist(uid, &string(&music)).await.unwrap();
+        }
+
+        for (moved, before, expected) in [
+            ("3.wav", Some("1.wav"), "A[3.wav 1.wav 2.wav]"),
+            ("3.wav", Some("2.wav"), "A[1.wav 3.wav 2.wav]"),
+            ("1.wav", None, "A[3.wav 2.wav 1.wav]"),
+            ("2.wav", Some("2.wav"), "A[3.wav 2.wav 1.wav]"),
+        ] {
+            let before = before.map(path);
+            db.move_in_playlist("A", &path(moved), before.as_deref())
+                .await
+                .unwrap();
+            assert_eq!(
+                outline(&db).await,
+                format!("{expected} B[1.wav 2.wav 3.wav] C[]")
+            );
+        }
+        let one = path("1.wav");
+        let unknown = db.move_in_playlist("A", &one, Some("unknown"));
+        assert!(unknown.await.is_err());
+
+        db.delete_playlist("B").await.unwrap();
+        db.move_playlist("C", Some("A")).await.unwrap();
+        db.create_playlist("D", "D").await.unwrap();
+        db.move_playlist("A", None).await.unwrap();
+        assert_eq!(outline(&db).await, "C[] D[] A[3.wav 2.wav 1.wav]");
+        db.close().await;
+    }
+
     /// 마이그레이션 도입 전에 만들어진 DB를 열어도 데이터가 유지되는지 확인한다.
     #[tokio::test]
     async fn database_from_before_migrations_is_upgraded() {
