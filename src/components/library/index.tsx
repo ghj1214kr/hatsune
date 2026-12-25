@@ -21,6 +21,7 @@ import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
 import MusicNoteIcon from "@mui/icons-material/MusicNote";
 import { selectLibraryNodeAtom } from "../../store/actions";
+import { dragSource } from "../DragLayer";
 import { Loading } from "../Loading";
 import { CustomOverlayScrollbars } from "../../utils/theme";
 import { TrackMenu, TrackMenuTarget } from "../playlist/TrackMenu";
@@ -165,7 +166,8 @@ export const Library: React.FC<Props> = (props: Props) => {
           }}
           items={convertToTreeItems(visibleLibrary)}
           slotProps={{
-            item: ({ itemId }) => ({
+            item: ({ itemId, label }) => ({
+              ...dragSource("node", itemId, label),
               slotProps: {
                 iconContainer: {
                   onClick: (event) => {

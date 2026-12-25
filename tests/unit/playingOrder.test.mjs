@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildPlayingOrder, updatePlayingOrder } from "../../src/utils/playingOrder.ts";
+import {
+  buildPlayingOrder,
+  shuffleIndexList,
+  updatePlayingOrder,
+} from "../../src/utils/playingOrder.ts";
 
 const list = (names) => [...names].map((path) => ({ path }));
 const names = (tracks) => tracks.map((track) => track.path).join("");
@@ -41,6 +45,12 @@ test("마지막 곡이 빠지면 맨 뒤에 남고, 모두 빠지면 현재 곡�
   }
 });
 
+test("순서를 바꾸면 현재 곡 다음부터 새 순서를 따른다", () => {
+  const moved = update(start("abcd", "b", false), "cbda", false);
+  assert.equal(playOrder(moved), "cbda");
+  assert.equal(moved.position, 1);
+});
+
 test("범위를 벗어난 곡 번호와 빈 목록을 처리한다", () => {
   for (const shuffle of [false, true]) {
     assert.deepEqual(buildPlayingOrder(0, 3, shuffle), { indexList: [], position: 0 });
@@ -52,7 +62,11 @@ test("범위를 벗어난 곡 번호와 빈 목록을 처리한다", () => {
 
 test("셔플 중에 무엇을 바꿔도 현재 곡과 남은 순서가 유지된다", () => {
   const all = "abcdefgh";
-  const pick = () => [...all].filter(() => Math.random() < 0.5).join("");
+  // 곡을 넣고 빼는 것뿐 아니라 순서를 바꾸는 경우도 포함한다.
+  const pick = () =>
+    shuffleIndexList([...all])
+      .filter(() => Math.random() < 0.5)
+      .join("");
 
   for (let round = 0; round < 20_000; round++) {
     const names1 = pick() || "a";

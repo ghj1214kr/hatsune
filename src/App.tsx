@@ -18,6 +18,7 @@ import { listen } from "@tauri-apps/api/event";
 
 import "pretendard-jp/dist/web/variable/pretendardvariable-jp.css";
 
+import { DragLayer } from "./components/DragLayer";
 import { Control } from "./components/control";
 import { Playlist } from "./components/playlist";
 import { Library } from "./components/library";
@@ -339,6 +340,7 @@ export const App: React.FC = () => {
               <Playlist collapsedLayout={collapsedLayout} />
             </Stack>
           </Box>
+          <DragLayer />
         </StyledSnackbarProvider>
       </ThemeProvider>
     </React.Fragment>

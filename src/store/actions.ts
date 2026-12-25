@@ -121,6 +121,26 @@ export const removeFromPlaylistAtom = atom(null, async (_get, set, uid: string, 
   set(syncPlayingListAtom);
 });
 
+/** 곡을 `before` 앞으로 옮긴다. `before`가 null이면 맨 뒤로 옮긴다. */
+export const movePlaylistTrackAtom = atom(
+  null,
+  async (_get, set, uid: string, path: string, before: string | null) => {
+    const trackList = await invoke<PlaylistItem[]>("move_in_playlist", { uid, path, before });
+    set(setTrackListAtom, uid, trackList);
+    set(syncPlayingListAtom);
+  },
+);
+
+/** 플레이리스트의 탭을 `before` 앞으로 옮긴다. `before`가 null이면 맨 뒤로 옮긴다. */
+export const movePlaylistAtom = atom(null, async (get, set, uid: string, before: string | null) => {
+  await invoke("move_playlist", { uid, before });
+  const moved = get(playlistsAtom).filter((playlist) => playlist.uid === uid);
+  const others = get(playlistsAtom).filter((playlist) => playlist.uid !== uid);
+  const index = others.findIndex((playlist) => playlist.uid === before);
+  others.splice(index === -1 ? others.length : index, 0, ...moved);
+  set(playlistsAtom, others);
+});
+
 /** 재생 중인 플레이리스트의 바뀐 내용을 재생 순서에 반영한다. */
 const syncPlayingListAtom = atom(null, (get, set) => {
   const uid = get(playingPlaylistUidAtom);

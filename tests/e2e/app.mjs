@@ -532,4 +532,56 @@ export class App {
       functionDeclaration: "function () { this[0].currentTime = this[0].duration - 0.5; }",
     });
   }
+
+  /** 탭, 곡, 트리의 항목 안의 좌표. `ratio`가 0이면 왼쪽 위, 1이면 오른쪽 아래다. */
+  #pointIn(name, ratio) {
+    return this.evaluate(
+      (name, ratio) => {
+        const items = document.querySelectorAll(
+          "[role=tab], [data-item-index] button, .MuiTreeItem-content",
+        );
+        const item =
+          name === null
+            ? document.querySelector("[data-drop-area=tracks]")
+            : [...items].find((item) => item.innerText.split("\n").includes(name));
+        const { left, top, width, height } = item.getBoundingClientRect();
+        return { x: left + width * ratio, y: top + height * ratio };
+      },
+      name,
+      ratio,
+    );
+  }
+
+  /**
+   * 항목을 마우스로 끌어 `target`의 `ratio` 위치에 놓는다. `target`이 null이면 곡 목록 영역이다.
+   * 놓기 전에 `beforeDrop`을 실행한다.
+   */
+  async drag(name, target, ratio = 0.5, beforeDrop = async () => {}) {
+    const mouse = (type, { x, y }) =>
+      this.send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y,
+        button: "left",
+        buttons: type === "mouseReleased" ? 0 : 1,
+        clickCount: 1,
+      });
+    const from = await this.#pointIn(name, 0.5);
+    const to = await this.#pointIn(target, ratio);
+    await mouse("mousePressed", from);
+    await mouse("mouseMoved", { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
+    await mouse("mouseMoved", to);
+    await beforeDrop();
+    await mouse("mouseReleased", to);
+    await eventually(() => this.#has("[data-drag-layer]"), false);
+  }
+
+  /** 끌고 있는 항목이 지금 위치에 놓일 수 있는지. */
+  canDrop() {
+    return this.#has("[data-drop-mark]");
+  }
+
+  #has(selector) {
+    return this.evaluate((selector) => document.querySelector(selector) !== null, selector);
+  }
 }

@@ -14,7 +14,6 @@ import {
   ThemeProvider,
 } from "@mui/material";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { enqueueSnackbar } from "notistack";
 
 import AddIcon from "@mui/icons-material/Add";
 
@@ -22,12 +21,10 @@ import { createPlaylistAtom, deletePlaylistAtom, renamePlaylistAtom } from "../.
 import { playlistsAtom, selectedPlaylistUidAtom } from "../../store/atoms";
 import { whiteTheme } from "../../utils/theme";
 import { ContextMenu, MenuPosition } from "../ContextMenu";
+import { dragSource, dropArea } from "../DragLayer";
 import { MenuButton } from "./MenuButton";
 import { PlaylistNameDialog } from "./PlaylistNameDialog";
-
-const showError = (error: unknown) => {
-  enqueueSnackbar(`플레이리스트를 바꾸지 못했습니다: ${error}`, { variant: "error" });
-};
+import { showPlaylistError } from "./useAddToPlaylist";
 
 /** 라이브러리와 플레이리스트를 고르는 탭. 플레이리스트를 만들고, 이름을 바꾸고, 삭제한다. */
 export const PlaylistTabs: React.FC = () => {
@@ -50,6 +47,7 @@ export const PlaylistTabs: React.FC = () => {
         onChange={(_event, value: string) => setSelectedPlaylistUid(value)}
         variant={"scrollable"}
         scrollButtons={false}
+        {...dropArea("tabs")}
         sx={{ flex: 1 }}
       >
         {playlists.map(({ uid, name }) => (
@@ -57,6 +55,7 @@ export const PlaylistTabs: React.FC = () => {
             key={uid}
             value={uid}
             label={name}
+            {...(uid !== "library" && dragSource("tab", uid, name))}
             onContextMenu={(event) => {
               if (uid !== "library") {
                 setTarget({ uid, name });
@@ -94,7 +93,7 @@ export const PlaylistTabs: React.FC = () => {
         onClose={closeDialog}
         onConfirm={(name) => {
           closeDialog();
-          createPlaylist(name).then(setSelectedPlaylistUid).catch(showError);
+          createPlaylist(name).then(setSelectedPlaylistUid).catch(showPlaylistError);
         }}
       />
       <PlaylistNameDialog
@@ -105,7 +104,7 @@ export const PlaylistTabs: React.FC = () => {
         onClose={closeDialog}
         onConfirm={(name) => {
           closeDialog();
-          renamePlaylist(target.uid, name).catch(showError);
+          renamePlaylist(target.uid, name).catch(showPlaylistError);
         }}
       />
       <ThemeProvider theme={whiteTheme}>
@@ -123,7 +122,7 @@ export const PlaylistTabs: React.FC = () => {
               autoFocus
               onClick={() => {
                 closeDialog();
-                deletePlaylist(target.uid).catch(showError);
+                deletePlaylist(target.uid).catch(showPlaylistError);
               }}
             >
               삭제

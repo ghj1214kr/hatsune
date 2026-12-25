@@ -12,6 +12,7 @@ import { PlaylistTabs } from "./PlaylistTabs";
 import { TrackItem } from "./TrackItem";
 import { TrackMenu, TrackMenuTarget } from "./TrackMenu";
 
+import { dropArea } from "../DragLayer";
 import { Settings } from "../settings";
 
 import {
@@ -112,10 +113,14 @@ export const Playlist: React.FC<Props> = (props) => {
           },
         }}
         defer
+        {...dropArea("tracks")}
       >
         {!isLibrary && selectedPlaylist.trackList.length === 0 ? (
-          <Typography align={"center"} sx={{ padding: 3, fontSize: "14px", color: "#fff9" }}>
-            라이브러리의 폴더나 곡을 오른쪽 클릭해 추가하세요.
+          <Typography
+            align={"center"}
+            sx={{ padding: 3, fontSize: "14px", color: "#fff9", wordBreak: "keep-all" }}
+          >
+            라이브러리의 폴더나 곡을 여기로 끌어다 놓거나 오른쪽 클릭해 추가하세요.
           </Typography>
         ) : scrollElement ? (
           <Virtuoso
@@ -139,6 +144,7 @@ export const Playlist: React.FC<Props> = (props) => {
                   )}
                   <TrackItem
                     key={item.path}
+                    path={item.path}
                     trackNumber={isLibrary ? item.track_number : 0}
                     title={item.title}
                     artist={item.artist}

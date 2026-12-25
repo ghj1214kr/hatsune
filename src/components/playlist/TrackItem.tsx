@@ -1,8 +1,10 @@
 import { Button, Divider, Stack, Typography } from "@mui/material";
+import { dragSource } from "../DragLayer";
 import { durationStr } from "../../utils";
 import { itemSize, itemSizeIncludingDivider } from ".";
 
 type Props = {
+  path: string;
   trackNumber: number;
   title: string;
   artist: string;
@@ -15,6 +17,7 @@ type Props = {
 export const TrackItem: React.FC<Props> = (props: Props) => {
   return (
     <Button
+      {...dragSource("track", props.path, props.title)}
       sx={{
         padding: 0,
         width: "100%",
