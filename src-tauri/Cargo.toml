@@ -24,7 +24,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-store = "2"
 tauri-plugin-dialog = "2"
-tokio = "1.53.1"
+tokio = { version = "1.53.1", features = ["rt", "sync", "time"] }
 anyhow = "1.0.104"
 base64 = "0.23.1"
 sqlx = { version = "0.9.0", features = ["runtime-tokio", "sqlite"] }
@@ -34,6 +34,10 @@ notify-debouncer-full = "0.7.0"
 natord = "1.0.9"
 lofty = "0.25.1"
 mime_guess = "2.0.5"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1.53.1", features = ["macros"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 # 템플릿의 panic = "abort"는 제외한다. 손상된 파일을 읽다 패닉이 나도 앱 전체가 종료되지 않아야 한다.
