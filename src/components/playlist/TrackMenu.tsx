@@ -1,16 +1,19 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Divider, ListSubheader, MenuItem, Typography } from "@mui/material";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { createPlaylistAtom, removeFromPlaylistAtom } from "../../store/actions";
 import { playlistsAtom } from "../../store/atoms";
+import { revealInFolder } from "../../utils/trackActions";
 import { ContextMenu, MenuPosition } from "../ContextMenu";
+import { TrackPropertiesDialog } from "../TrackPropertiesDialog";
 import { PlaylistNameDialog } from "./PlaylistNameDialog";
 import { showPlaylistError, useAddToPlaylist } from "./useAddToPlaylist";
 
 export type TrackMenuTarget = {
   /** 곡 하나 또는 폴더의 경로. */
   path: string;
+  isFolder?: boolean;
   position: MenuPosition;
 };
 
@@ -28,8 +31,16 @@ export const TrackMenu: React.FC<Props> = ({ target, onClose, playlistUid }: Pro
   const addToPlaylist = useAddToPlaylist();
   const removeFromPlaylist = useSetAtom(removeFromPlaylistAtom);
 
+  // 닫히는 동안에도 메뉴의 항목이 바뀌지 않도록 마지막 항목을 기억한다.
+  const [lastTarget, setLastTarget] = useState(target);
+  if (target && target !== lastTarget) {
+    setLastTarget(target);
+  }
+
   // 새 플레이리스트의 이름을 묻는 동안 넣을 항목을 기억한다.
   const [newPlaylistPath, setNewPlaylistPath] = useState<string | null>(null);
+  const [propertiesPath, setPropertiesPath] = useState<string | null>(null);
+  const closeProperties = useCallback(() => setPropertiesPath(null), []);
 
   /** 메뉴를 닫고, 메뉴를 연 항목으로 `action`을 실행한다. */
   const run = (action: (path: string) => Promise<void> | void) => async () => {
@@ -59,7 +70,13 @@ export const TrackMenu: React.FC<Props> = ({ target, onClose, playlistUid }: Pro
             이 플레이리스트에서 빼기
           </MenuItem>
         )}
+        <Divider />
+        <MenuItem onClick={run(revealInFolder)}>폴더에서 열기</MenuItem>
+        {!lastTarget?.isFolder && (
+          <MenuItem onClick={run(setPropertiesPath)}>곡 정보 보기</MenuItem>
+        )}
       </ContextMenu>
+      <TrackPropertiesDialog path={propertiesPath} onClose={closeProperties} />
       <PlaylistNameDialog
         open={newPlaylistPath !== null}
         title={"플레이리스트 추가"}

@@ -30,6 +30,7 @@ use tokio::sync::Mutex;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use cover_art::CoverArtCache;
+pub use metadata::TrackProperties;
 pub use playlists::Playlist;
 pub use progress::Progress;
 use sync::sync_library;
@@ -229,6 +230,10 @@ impl Db {
     pub async fn get_cover_art(&self, path: PathBuf) -> Result<String> {
         let cover_art = self.cover_art.clone();
         tokio::task::spawn_blocking(move || cover_art.get(&path)).await?
+    }
+
+    pub async fn get_track_properties(&self, path: PathBuf) -> Result<TrackProperties> {
+        tokio::task::spawn_blocking(move || metadata::read_track_properties(&path)).await?
     }
 }
 

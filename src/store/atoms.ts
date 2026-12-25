@@ -250,6 +250,3 @@ export const lyricAtom = atom<Map<number, string>>(new Map());
 //   startColor: "#000000",
 //   endColor: "#000000",
 // });
-
-// export const trackPropertiesDialogAtom = atom(false);
-// export const trackPropertiesAtom = atom<TrackProperties>(undefined);

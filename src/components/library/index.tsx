@@ -67,6 +67,11 @@ const foldersToExpand = (filteredLibrary: LibraryTree[], text: string): string[]
   return rows > MAX_EXPANDED_SEARCH_ROWS ? [] : folders;
 };
 
+const isFolder = (nodes: LibraryTree[], path: string): boolean =>
+  nodes.some((node) =>
+    node.path === path ? node.children.length > 0 : isFolder(node.children, path),
+  );
+
 type Props = {
   collapsedLayout: boolean;
 };
@@ -195,6 +200,7 @@ export const Library: React.FC<Props> = (props: Props) => {
                 event.preventDefault();
                 setMenuTarget({
                   path: itemId,
+                  isFolder: isFolder(library, itemId),
                   position: { left: event.clientX, top: event.clientY },
                 });
               },

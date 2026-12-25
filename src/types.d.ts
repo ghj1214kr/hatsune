@@ -42,28 +42,30 @@ export type Metadata = {
   coverArt?: string;
 };
 
-export type TrackProperties =
-  | Partial<{
-      title: string;
-      artist: string;
-      albumartist: string;
-      album: string;
-      year: number;
-      track_no: number;
-      disk_no: number;
-      genre: string[];
-      composer: string;
-      duration: number;
-      tagTypes: string;
-      lossless: boolean;
-      container: string;
-      codec: string;
-      codecProfile: string;
-      sampleRate: number;
-      bitrate: number;
-      path: string;
-    }>
-  | undefined;
+/** 곡 정보 창에 보여줄 내용. 알 수 없는 값은 null이다. */
+export type TrackProperties = {
+  path: string;
+  title: string | null;
+  artist: string | null;
+  album: string | null;
+  album_artist: string | null;
+  composer: string | null;
+  genre: string | null;
+  year: number | null;
+  track_number: number | null;
+  disk: number | null;
+  duration: number | null;
+  format: string | null;
+  tag_types: string[];
+  /** kbps */
+  bitrate: number | null;
+  /** Hz */
+  sample_rate: number | null;
+  bit_depth: number | null;
+  channels: number | null;
+  /** 바이트 */
+  file_size: number;
+};
 
 declare module "alsong" {
   export function alsong(

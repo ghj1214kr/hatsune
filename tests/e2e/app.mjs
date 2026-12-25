@@ -254,24 +254,34 @@ export class App {
     );
   }
 
-  /** 다음 새로고침부터 백엔드 명령이 항상 `value`를 돌려주게 한다. */
+  /**
+   * 다음 새로고침부터 백엔드 명령이 항상 `value`를 돌려주게 한다. 넘긴 인자는 `fakeCalls()`로 읽는다.
+   */
   async fakeCommand(command, value) {
     // CDP의 Fetch 도메인은 WebView2의 IPC 요청을 가로채지 못할 때가 있어 fetch를 직접 바꾼다.
     const fakeFetch = (command, body) => {
       const { fetch } = window;
-      window.fetch = (url, options) =>
-        url === `http://ipc.localhost/${command}`
-          ? Promise.resolve(
-              new Response(body, {
-                headers: { "Content-Type": "application/json", "Tauri-Response": "ok" },
-              }),
-            )
-          : fetch(url, options);
+      window.fakeCalls ??= [];
+      window.fetch = (url, options) => {
+        if (url !== `http://ipc.localhost/${encodeURIComponent(command)}`) {
+          return fetch(url, options);
+        }
+        window.fakeCalls.push(JSON.parse(options.body));
+        return Promise.resolve(
+          new Response(body, {
+            headers: { "Content-Type": "application/json", "Tauri-Response": "ok" },
+          }),
+        );
+      };
     };
     const { identifier } = await this.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `(${fakeFetch})(${JSON.stringify(command)}, ${JSON.stringify(JSON.stringify(value))})`,
     });
     this.#fakeCommands.push(identifier);
+  }
+
+  fakeCalls() {
+    return this.evaluate(() => window.fakeCalls);
   }
 
   async clearFakeCommands() {
@@ -539,13 +549,16 @@ export class App {
     );
   }
 
-  /** 탭, 곡, 트리의 항목을 오른쪽 클릭하고 메뉴에서 `action`을 고른다. */
-  async chooseFromMenu(name, action) {
+  /** 탭, 곡, 트리의 항목을 오른쪽 클릭한다. `name`이 null이면 재생 중인 곡의 커버를 누른다. */
+  async openMenu(name) {
     await this.evaluate((name) => {
       const items = document.querySelectorAll(
         "[role=tab], [data-item-index] button, .MuiTreeItem-content",
       );
-      const item = [...items].find((item) => item.innerText.split("\n").includes(name));
+      const item =
+        name === null
+          ? document.querySelector(".MuiAvatar-root")
+          : [...items].find((item) => item.innerText.split("\n").includes(name));
       const { left, top } = item.getBoundingClientRect();
       item.dispatchEvent(
         new MouseEvent("contextmenu", {
@@ -556,7 +569,12 @@ export class App {
         }),
       );
     }, name);
-    await eventually(async () => (await this.menu()).includes(action), true);
+    await eventually(async () => (await this.menu()).length > 0, true);
+  }
+
+  /** 오른쪽 클릭한 메뉴에서 `action`을 고른다. */
+  async chooseFromMenu(name, action) {
+    await this.openMenu(name);
     await this.evaluate(
       (action) =>
         [...document.querySelectorAll("[role=menuitem]")]

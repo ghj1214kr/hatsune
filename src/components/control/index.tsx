@@ -25,6 +25,8 @@ import SkipNextIcon from "@mui/icons-material/SkipNext";
 import RepeatOneIcon from "@mui/icons-material/RepeatOne";
 import RepeatOneOnIcon from "@mui/icons-material/RepeatOneOn";
 import { durationArray } from "../../utils";
+import { MenuPosition } from "../ContextMenu";
+import { PlayingTrackMenu } from "./PlayingTrackMenu";
 
 const baseTextProperties = {
   color: "#fff",
@@ -55,6 +57,8 @@ export const Control: React.FC<Props> = (props: Props) => {
   const textScrollSpeed = useMemo(() => {
     return pip ? 30 : 50;
   }, [pip]);
+
+  const [menuPosition, setMenuPosition] = useState<MenuPosition | null>(null);
 
   const infoBoxRef = useRef<HTMLDivElement>(null);
 
@@ -116,7 +120,10 @@ export const Control: React.FC<Props> = (props: Props) => {
         overflow: "hidden",
       }}
     >
-      <Stack direction={props.collapsedLayout ? "row" : "column"}>
+      <Stack
+        direction={props.collapsedLayout ? "row" : "column"}
+        onContextMenu={(event) => setMenuPosition({ left: event.clientX, top: event.clientY })}
+      >
         <Avatar
           onDoubleClick={() => {
             if (pip) {
@@ -304,6 +311,7 @@ export const Control: React.FC<Props> = (props: Props) => {
           </ControlButton>
         </Stack>
       </Stack>
+      <PlayingTrackMenu position={menuPosition} onClose={() => setMenuPosition(null)} />
     </Stack>
   );
 };

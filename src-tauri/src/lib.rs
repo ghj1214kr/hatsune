@@ -47,6 +47,7 @@ pub fn run() {
             refresh_allow_directory,
             refresh_library,
             get_cover_art,
+            get_track_properties,
             get_library_paths,
             get_library,
             set_library,
@@ -147,6 +148,14 @@ async fn refresh_library(app_handle: tauri::AppHandle) -> Result<bool, String> {
 #[tauri::command]
 async fn get_cover_art(path: PathBuf) -> Result<String, String> {
     db()?.get_cover_art(path).await.map_err(error_message)
+}
+
+#[tauri::command]
+async fn get_track_properties(path: PathBuf) -> Result<db::TrackProperties, String> {
+    db()?
+        .get_track_properties(path)
+        .await
+        .map_err(error_message)
 }
 
 #[tauri::command]

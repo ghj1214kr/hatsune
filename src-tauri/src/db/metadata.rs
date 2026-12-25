@@ -5,9 +5,10 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use lofty::config::{ParseOptions, ParsingMode};
-use lofty::file::{AudioFile, TaggedFile, TaggedFileExt};
+use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::probe::Probe;
-use lofty::tag::{Accessor, Tag};
+use lofty::tag::{Accessor, ItemKey, Tag, TagType};
+use serde::Serialize;
 
 /// WebView2가 재생할 수 있는 형식. 형식별 파일을 실제로 재생해 확인했다. 재생하지 못하는 파일이
 /// 목록에 나오지 않도록, 확장자를 추가할 때는 먼저 재생되는지 확인한다.
@@ -107,6 +108,102 @@ fn parse(probe: Probe<BufReader<File>>) -> Result<TaggedFile, String> {
     }
 }
 
+/// 곡 정보 창에 보여줄 내용. 알 수 없는 값은 비워 둔다.
+#[derive(Debug, Default, Serialize)]
+pub struct TrackProperties {
+    path: String,
+    title: Option<String>,
+    artist: Option<String>,
+    album: Option<String>,
+    album_artist: Option<String>,
+    composer: Option<String>,
+    genre: Option<String>,
+    year: Option<u16>,
+    track_number: Option<u32>,
+    disk: Option<u32>,
+    duration: Option<f64>,
+    format: Option<&'static str>,
+    tag_types: Vec<&'static str>,
+    /// kbps
+    bitrate: Option<u32>,
+    /// Hz
+    sample_rate: Option<u32>,
+    bit_depth: Option<u8>,
+    channels: Option<u8>,
+    /// 바이트
+    file_size: u64,
+}
+
+/// 파일을 열 수 없을 때만 오류를 반환한다.
+pub(super) fn read_track_properties(path: &Path) -> Result<TrackProperties> {
+    let file_size = std::fs::metadata(path)
+        .with_context(|| format!("Failed to open {}", path.display()))?
+        .len();
+    let mut track = TrackProperties {
+        path: path.to_string_lossy().into_owned(),
+        file_size,
+        ..TrackProperties::default()
+    };
+    let Some(file) = read_tagged_file(path, false)? else {
+        return Ok(track);
+    };
+
+    let properties = file.properties();
+    track.duration = Some(properties.duration().as_secs_f64());
+    track.format = format_name(file.file_type());
+    track.tag_types = file.tags().iter().map(tag_type_name).collect();
+    track.bitrate = properties.audio_bitrate();
+    track.sample_rate = properties.sample_rate();
+    track.bit_depth = properties.bit_depth();
+    track.channels = properties.channels();
+
+    if let Some(tag) = main_tag(&file) {
+        // 가수나 장르가 여러 개일 수 있다.
+        let text = |key| {
+            let values: Vec<_> = tag
+                .get_strings(key)
+                .filter(|value| !value.is_empty())
+                .collect();
+            (!values.is_empty()).then(|| values.join(", "))
+        };
+        track.title = text(ItemKey::TrackTitle);
+        track.artist = text(ItemKey::TrackArtist);
+        track.album = text(ItemKey::AlbumTitle);
+        track.album_artist = text(ItemKey::AlbumArtist);
+        track.composer = text(ItemKey::Composer);
+        track.genre = text(ItemKey::Genre);
+        track.year = tag.date().map(|date| date.year);
+        track.track_number = tag.track();
+        track.disk = tag.disk();
+    }
+    Ok(track)
+}
+
+fn format_name(file_type: FileType) -> Option<&'static str> {
+    match file_type {
+        FileType::Aac => Some("AAC"),
+        FileType::Flac => Some("FLAC"),
+        FileType::Mpeg => Some("MP3"),
+        FileType::Mp4 => Some("MP4"),
+        FileType::Opus => Some("Ogg Opus"),
+        FileType::Vorbis => Some("Ogg Vorbis"),
+        FileType::Wav => Some("WAV"),
+        _ => None,
+    }
+}
+
+fn tag_type_name(tag: &Tag) -> &'static str {
+    match tag.tag_type() {
+        TagType::Ape => "APE",
+        TagType::Id3v1 => "ID3v1",
+        TagType::Id3v2 => "ID3v2",
+        TagType::Mp4Ilst => "MP4",
+        TagType::VorbisComments => "Vorbis Comment",
+        TagType::RiffInfo => "RIFF INFO",
+        _ => "기타",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,5 +256,28 @@ mod tests {
             let metadata = read_metadata(&path).unwrap();
             assert_eq!((metadata.title.as_str(), metadata.duration), ("Song", 2));
         }
+    }
+
+    #[test]
+    fn track_properties_are_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.ogg");
+        std::fs::write(&path, opus()).unwrap();
+        let track = read_track_properties(&path).unwrap();
+        assert_eq!(track.title.as_deref(), Some("Song"));
+        assert_eq!(track.artist.as_deref(), Some("A, B"));
+        assert_eq!(track.genre.as_deref(), Some("Pop"));
+        assert_eq!((track.album, track.year), (None, None));
+        assert_eq!(track.format, Some("Ogg Opus"));
+        assert_eq!(track.tag_types, ["Vorbis Comment"]);
+        assert_eq!(track.channels, Some(1));
+
+        // 해석할 수 없는 파일도 경로와 크기는 보여준다.
+        std::fs::write(&path, b"not audio").unwrap();
+        let track = read_track_properties(&path).unwrap();
+        assert_eq!((track.file_size, track.format), (9, None));
+
+        std::fs::remove_file(&path).unwrap();
+        assert!(read_track_properties(&path).is_err());
     }
 }
