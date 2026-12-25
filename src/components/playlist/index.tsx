@@ -26,6 +26,7 @@ import {
   selectedPlaylistAtom,
   volumeAtom,
 } from "../../store/atoms";
+import { changeVolumeAtom } from "../../store/actions";
 import { getPlayingTrackAtom } from "../../store/getters";
 
 import VolumeUpIcon from "@mui/icons-material/VolumeUp";
@@ -58,6 +59,7 @@ export const Playlist: React.FC<Props> = (props) => {
 
   const [volume, setVolume] = useAtom(volumeAtom);
   const [muted, setMuted] = useAtom(mutedAtom);
+  const changeVolume = useSetAtom(changeVolumeAtom);
 
   const volumeAdjusting = useRef(false);
 
@@ -185,15 +187,7 @@ export const Playlist: React.FC<Props> = (props) => {
       >
         <VolumeBox
           onWheel={(event) => {
-            if (muted) {
-              setMuted(false);
-            }
-            const clampedDelta = Math.max(Math.min(-event.deltaY, 0.05), -0.05);
-            const newVolume = Math.max(
-              Math.min(muted ? clampedDelta : volume + clampedDelta, 1),
-              0,
-            );
-            setVolume(newVolume);
+            changeVolume(Math.max(Math.min(-event.deltaY, 0.05), -0.05));
           }}
         >
           <Stack

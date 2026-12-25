@@ -7,6 +7,7 @@ import {
   coverArtAtom,
   libraryAtom,
   loopAtom,
+  mutedAtom,
   playingAtom,
   playingIndexAtom,
   playingIndexListAtom,
@@ -18,6 +19,7 @@ import {
   selectedLibraryNodeAtom,
   selectedPlaylistUidAtom,
   shuffleAtom,
+  volumeAtom,
 } from "./atoms";
 import { getPlayingTrackAtom } from "./getters";
 
@@ -258,6 +260,15 @@ export const trackEndedAtom = atom(null, (get, set) => {
   } else {
     set(toNextTrackAtom);
   }
+});
+
+/** 볼륨을 `delta`만큼 바꾼다. 음소거 중이면 음소거를 풀고 0에서 시작한다. */
+export const changeVolumeAtom = atom(null, (get, set, delta: number) => {
+  const volume = get(mutedAtom) ? 0 : get(volumeAtom);
+  if (get(mutedAtom)) {
+    set(mutedAtom, false);
+  }
+  set(volumeAtom, Math.max(0, Math.min(volume + delta, 1)));
 });
 
 // export const refreshTrackMetadataAtom = atom(null, (get, set, newMetadata: Metadata) => {

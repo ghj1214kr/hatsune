@@ -35,6 +35,7 @@ import {
 import { getPlayingTrackAtom } from "./store/getters";
 import { refreshLibraryAtom, trackEndedAtom } from "./store/actions";
 import { useMediaControls } from "./useMediaControls";
+import { useShortcuts } from "./useShortcuts";
 // import { lyricParser } from "./utils";
 
 const theme = createTheme({
@@ -75,6 +76,7 @@ export const App: React.FC = () => {
   const startupRefreshed = useRef(false);
 
   useMediaControls();
+  useShortcuts();
 
   const collapsedLayout = useMediaQuery("(max-aspect-ratio: 4/3)");
 
@@ -107,83 +109,6 @@ export const App: React.FC = () => {
     document.addEventListener("contextmenu", (event) => {
       event.preventDefault();
     });
-
-    // window.addEventListener("keydown", (event) => {
-    //   if (event.key === "Tab") {
-    //     event.preventDefault();
-    //   }
-    // });
-    //
-    // hotkeys(
-    //   "l,s,m,\,,.,space,enter,left,right,up,down",
-    //   function (event, handler) {
-    //     event.preventDefault();
-    //     switch (handler.key) {
-    //       case "l":
-    //         store.commit("toggleLoop");
-    //         window.config.setConfig("loop", loop.value);
-    //         break;
-    //       case "s":
-    //         store.commit("toggleShuffle");
-    //         window.config.setConfig(
-    //           "shuffle",
-    //           store.getters["getShuffle"]
-    //         );
-    //         break;
-    //       case "m":
-    //         muteToggle();
-    //         break;
-    //       case ",":
-    //         if (!changeTrackDelay.value) {
-    //           store.commit("toPreviousTrack");
-    //           changeTrackDelay.value = true;
-    //           setTimeout(() => {
-    //             changeTrackDelay.value = false;
-    //           }, 100);
-    //         }
-    //         break;
-    //       case ".":
-    //         if (!changeTrackDelay.value) {
-    //           store.commit("toNextTrack");
-    //           changeTrackDelay.value = true;
-    //           setTimeout(() => {
-    //             changeTrackDelay.value = false;
-    //           }, 100);
-    //         }
-    //         break;
-    //       case "space":
-    //       case "enter":
-    //         store.commit("togglePlaying");
-    //         break;
-    //       case "left":
-    //         store.commit(
-    //           "setSeekPosition",
-    //           format.between(
-    //             audio.currentTime - 5,
-    //             0,
-    //             playingTrack.value.duration
-    //           )
-    //         );
-    //         break;
-    //       case "right":
-    //         store.commit(
-    //           "setSeekPosition",
-    //           format.between(
-    //             audio.currentTime + 5,
-    //             0,
-    //             playingTrack.value.duration
-    //           )
-    //         );
-    //         break;
-    //       case "up":
-    //         volumeScroll({ deltaY: -5 });
-    //         break;
-    //       case "down":
-    //         volumeScroll({ deltaY: 5 });
-    //         break;
-    //     }
-    //   }
-    // );
   }, [getPlayingTrack, onTrackEnded, setPlaying, setPosition, setPositionInMs]);
 
   useEffect(() => {

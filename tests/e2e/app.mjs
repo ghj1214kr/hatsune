@@ -32,6 +32,23 @@ const ICONS = {
   add: "M19 13h-6v6",
   loopOff: "M7 7h10v3l4-4",
 };
+
+// 키의 code마다 key와 Windows 가상 키 코드.
+const KEYS = {
+  Tab: ["Tab", 9],
+  Enter: ["Enter", 13],
+  Escape: ["Escape", 27],
+  Space: [" ", 32],
+  ArrowLeft: ["ArrowLeft", 37],
+  ArrowUp: ["ArrowUp", 38],
+  ArrowRight: ["ArrowRight", 39],
+  ArrowDown: ["ArrowDown", 40],
+  KeyL: ["l", 76],
+  KeyM: ["m", 77],
+  KeyS: ["s", 83],
+  Comma: [",", 188],
+  Period: [".", 190],
+};
 const iconSelector = (icon) => `button path[d^="${ICONS[icon]}"]`;
 
 /** `read()`의 결과가 `expected`와 같아질 때까지 기다린다. */
@@ -341,10 +358,43 @@ export class App {
 
   /** 재생 버튼이 재생 중임을 나타내는지. */
   isPlaying() {
-    return this.evaluate(
-      (selector) => document.querySelector(selector) !== null,
-      iconSelector("pause"),
-    );
+    return this.hasIcon("pause");
+  }
+
+  hasIcon(icon) {
+    return this.#has(iconSelector(icon));
+  }
+
+  /** 키보드의 키를 누른다. `repeat`은 누르고 있을 때 더 입력되는 횟수다. */
+  async press(code, { repeat = 0, modifiers = 0 } = {}) {
+    const [key, windowsVirtualKeyCode] = KEYS[code];
+    const event = { code, key, windowsVirtualKeyCode, modifiers };
+    const text = key === "Enter" ? "\r" : key.length === 1 ? key : undefined;
+    for (let i = 0; i <= repeat; i++) {
+      await this.send("Input.dispatchKeyEvent", {
+        ...event,
+        type: text ? "keyDown" : "rawKeyDown",
+        text,
+        autoRepeat: i > 0,
+      });
+    }
+    await this.send("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
+  }
+
+  /** 선택자에 맞는 요소를 실제 마우스로 눌러 포커스까지 옮긴다. */
+  async clickWithMouse(selector) {
+    const point = await this.evaluate((selector) => {
+      const { left, top, width, height } = document.querySelector(selector).getBoundingClientRect();
+      return { x: left + width / 2, y: top + height / 2 };
+    }, selector);
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await this.send("Input.dispatchMouseEvent", {
+        type,
+        ...point,
+        button: "left",
+        clickCount: 1,
+      });
+    }
   }
 
   /** 실제로 소리를 내는 <audio> 요소의 상태. 화면에 붙어 있지 않아 메모리에서 찾는다. */
@@ -431,6 +481,15 @@ export class App {
           .find((item) => item.innerText === name)
           .click(),
       name,
+    );
+  }
+
+  /** 트리에서 고른 항목으로 강조된 항목들. */
+  selectedFolders() {
+    return this.evaluate(() =>
+      [...document.querySelectorAll(".MuiTreeItem-content")]
+        .filter((item) => getComputedStyle(item).backgroundColor === "rgba(255, 255, 255, 0.2)")
+        .map((item) => item.innerText),
     );
   }
 

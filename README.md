@@ -11,8 +11,23 @@ Desktop music player made with [Tauri](https://tauri.app/) and React.
 - Shuffle, repeat one track, and pick up where you left off after a restart.
 - Shrink the window to a small always-on-top player.
 - See the playing track in the Windows media controls and use the media keys.
+- Control playback from the keyboard.
 
 It is developed and tested on Windows. Other platforms are untested.
+
+## Keyboard shortcuts
+
+| Key                                | Action                            |
+| ---------------------------------- | --------------------------------- |
+| <kbd>Space</kbd>, <kbd>Enter</kbd> | Play / pause                      |
+| <kbd>,</kbd> / <kbd>.</kbd>        | Previous / next track             |
+| <kbd>←</kbd> / <kbd>→</kbd>        | Seek 5 seconds backward / forward |
+| <kbd>↑</kbd> / <kbd>↓</kbd>        | Volume up / down                  |
+| <kbd>M</kbd>                       | Mute                              |
+| <kbd>S</kbd>                       | Shuffle                           |
+| <kbd>L</kbd>                       | Repeat one track                  |
+
+In the library tree, the arrow keys and <kbd>Enter</kbd> move between folders and expand them instead.
 
 ## Download
 
