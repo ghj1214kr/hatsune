@@ -535,7 +535,7 @@ impl Db {
         let library_paths = Self::load_library_paths(&self.db_pool).await?;
         let mut result = Vec::new();
 
-        for library_path in &library_paths {
+        for library_path in Self::top_level_paths(&library_paths) {
             let tracks = library
                 .iter()
                 .filter(|track| Path::new(&track.path).starts_with(library_path));
@@ -548,6 +548,19 @@ impl Db {
         }
 
         Ok(result)
+    }
+
+    /// 다른 라이브러리 폴더 안에 있는 폴더를 제외한다. 겹치는 폴더를 각각 트리로 만들면
+    /// 같은 경로의 항목이 중복되어 화면을 그릴 수 없다.
+    fn top_level_paths(library_paths: &[String]) -> Vec<&String> {
+        library_paths
+            .iter()
+            .filter(|path| {
+                !library_paths
+                    .iter()
+                    .any(|other| other != *path && Path::new(path).starts_with(other))
+            })
+            .collect()
     }
 
     fn build_tree_for_tracks<'a, I>(tracks: I) -> Option<LibraryTree>
@@ -1440,6 +1453,20 @@ mod tests {
 
         assert!(serialized.get("trackList").is_some());
         assert!(serialized.get("tracks").is_none());
+    }
+
+    #[test]
+    fn nested_library_paths_are_excluded_from_tree_roots() {
+        let root = PathBuf::from("music");
+        let paths = [
+            root.clone(),
+            root.join("album"),
+            root.join("album").join("disc"),
+            PathBuf::from("music-other"),
+        ]
+        .map(|path| path.to_str().unwrap().to_string());
+
+        assert_eq!(Db::top_level_paths(&paths), [&paths[0], &paths[3]]);
     }
 
     /// 앱이 꺼져 있는 동안의 변경은 반영하되, 접근할 수 없는 폴더의 항목은 유지한다.
