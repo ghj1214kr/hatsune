@@ -1,0 +1,435 @@
+// 테스트용으로 빌드한 앱을 실행하고 WebView2의 디버깅 포트로 조작한다.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
+
+export { sleep };
+
+const EXE = process.env.HATSUNE_E2E_EXE;
+const { identifier } = JSON.parse(
+  fs.readFileSync(path.join(import.meta.dirname, "tauri.conf.json"), "utf8"),
+);
+// 이 폴더들은 테스트마다 지운다. 실제 앱의 데이터를 지우지 않도록 반드시 테스트용 ID를 쓴다.
+assert.match(identifier, /\.e2e$/);
+export const DATA_DIR = path.join(process.env.APPDATA, identifier);
+const WEBVIEW_DIR = path.join(process.env.LOCALAPPDATA, identifier);
+export const MUSIC_DIR = path.join(os.tmpdir(), identifier, "music");
+
+// 배포용 빌드에는 버튼을 구분할 이름이 없어 아이콘 모양으로 찾는다.
+const ICONS = {
+  play: "M8 5v14l11-7z",
+  pause: "M6 19h4V5H6z",
+  previous: "M6 6h2v12H6z",
+  next: "m6 18 8.5-6",
+  shuffleOff: "M10.59 9.17 5.41 4 4",
+  shuffleOn: "M21 1H3c-1.1",
+  close: "M19 6.41 17.59 5",
+};
+const iconSelector = (icon) => `button path[d^="${ICONS[icon]}"]`;
+
+/** `read()`의 결과가 `expected`와 같아질 때까지 기다린다. */
+export async function eventually(read, expected, message, timeout = 10_000) {
+  const deadline = Date.now() + timeout;
+  let actual;
+  do {
+    try {
+      actual = await read();
+    } catch (error) {
+      // 새로고침 중에는 읽지 못할 수 있다.
+      actual = error;
+    }
+    if (isDeepStrictEqual(actual, expected)) {
+      return;
+    }
+    await sleep(100);
+  } while (Date.now() < deadline);
+  // 메시지를 넘기면 값의 차이가 출력되지 않으므로 따로 덧붙인다.
+  try {
+    assert.deepEqual(actual, expected);
+  } catch (error) {
+    error.message = [message, error.message].filter(Boolean).join("\n");
+    throw error;
+  }
+}
+
+/** 이전 테스트가 남긴 앱 데이터와 음악 파일을 지운다. */
+export function resetData() {
+  for (const folder of [DATA_DIR, WEBVIEW_DIR, path.dirname(MUSIC_DIR)]) {
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+  fs.mkdirSync(MUSIC_DIR, { recursive: true });
+}
+
+/** 제목 태그가 파일 이름과 같은 무음 WAV를 만든다. `name`에는 폴더를 넣을 수 있다. */
+export function writeTrack(name, seconds = 60) {
+  const chunk = (id, ...data) => {
+    const body = Buffer.concat(data);
+    const size = Buffer.alloc(4);
+    size.writeUInt32LE(body.length);
+    return Buffer.concat([Buffer.from(id), size, body, Buffer.alloc(body.length % 2)]);
+  };
+  const format = Buffer.alloc(16);
+  format.writeUInt16LE(1, 0); // PCM
+  format.writeUInt16LE(1, 2); // 모노
+  format.writeUInt32LE(8000, 4);
+  format.writeUInt32LE(8000, 8);
+  format.writeUInt16LE(1, 12);
+  format.writeUInt16LE(8, 14);
+
+  const file = path.join(MUSIC_DIR, `${name}.wav`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(
+    file,
+    chunk(
+      "RIFF",
+      Buffer.from("WAVE"),
+      chunk("fmt ", format),
+      chunk("LIST", Buffer.from("INFO"), chunk("INAM", Buffer.from(`${path.basename(name)}\0`))),
+      chunk("data", Buffer.alloc(8000 * seconds, 128)),
+    ),
+  );
+}
+
+export function deleteTrack(name) {
+  fs.unlinkSync(path.join(MUSIC_DIR, `${name}.wav`));
+}
+
+async function findFreePort() {
+  const server = net.createServer().listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  const { port } = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
+
+export class App {
+  #process;
+  #exited;
+  #port;
+  #socket;
+  #nextId = 1;
+  #pending = new Map();
+  #exceptions = [];
+  #fakeCommands = [];
+
+  /** 앱을 실행하고 화면(또는 오류 화면)이 나올 때까지 기다린다. */
+  static async launch() {
+    const app = new App();
+    app.#port = await findFreePort();
+    app.#process = spawn(EXE, [], {
+      env: {
+        ...process.env,
+        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${app.#port}`,
+      },
+      stdio: ["ignore", "ignore", "inherit"],
+    });
+    app.#exited = new Promise((resolve) => app.#process.once("exit", resolve));
+    try {
+      await app.#connect();
+      await app.#waitUntilReady();
+    } catch (error) {
+      await app.kill();
+      throw error;
+    }
+    return app;
+  }
+
+  /** 라이브러리 폴더를 등록한 앱을 실행한다. */
+  static async launchWithLibrary(libraryPaths = [MUSIC_DIR]) {
+    const app = await App.launch();
+    await app.invoke("set_library", { libraryPaths });
+    await app.reload();
+    return app;
+  }
+
+  async #connect() {
+    let url;
+    await eventually(
+      async () => {
+        const targets = await (await fetch(`http://127.0.0.1:${this.#port}/json`)).json();
+        url = targets.find((target) => target.type === "page")?.webSocketDebuggerUrl;
+        return url !== undefined;
+      },
+      true,
+      "앱에 연결할 수 없습니다",
+      20_000,
+    );
+    this.#socket = new WebSocket(url);
+    await new Promise((resolve, reject) => {
+      this.#socket.addEventListener("open", resolve);
+      this.#socket.addEventListener("error", reject);
+    });
+    this.#socket.addEventListener("message", ({ data }) => this.#receive(JSON.parse(data)));
+    this.#socket.addEventListener("close", () => {
+      for (const { reject } of this.#pending.values()) {
+        reject(new Error("앱과 연결이 끊어졌습니다"));
+      }
+      this.#pending.clear();
+    });
+    await this.send("Runtime.enable");
+    await this.send("Page.enable");
+    // 창이 포커스를 잃으면 알림이 사라지지 않으므로, 테스트 중에는 항상 포커스가 있는 것처럼 만든다.
+    await this.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  }
+
+  #receive({ id, method, params, result, error }) {
+    if (id !== undefined) {
+      const { resolve, reject } = this.#pending.get(id);
+      this.#pending.delete(id);
+      if (error) {
+        reject(new Error(error.message));
+      } else {
+        resolve(result);
+      }
+    } else if (method === "Runtime.exceptionThrown") {
+      const { exception, text } = params.exceptionDetails;
+      this.#exceptions.push(exception?.description ?? text);
+    }
+  }
+
+  /** Chrome DevTools Protocol 명령을 보낸다. */
+  send(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const id = this.#nextId++;
+      this.#pending.set(id, { resolve, reject });
+      this.#socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  /** 앱 화면 안에서 함수를 실행한다. 함수 밖의 값은 인자로 넘겨야 한다. */
+  async evaluate(fn, ...args) {
+    const { result, exceptionDetails } = await this.send("Runtime.evaluate", {
+      expression: `(${fn})(...${JSON.stringify(args)})`,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (exceptionDetails) {
+      throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    }
+    return result.value;
+  }
+
+  invoke(command, args) {
+    return this.evaluate(
+      (command, args) => window.__TAURI_INTERNALS__.invoke(command, args),
+      command,
+      args,
+    );
+  }
+
+  /** 다음 새로고침부터 백엔드 명령이 항상 `value`를 돌려주게 한다. */
+  async fakeCommand(command, value) {
+    // CDP의 Fetch 도메인은 WebView2의 IPC 요청을 가로채지 못할 때가 있어 fetch를 직접 바꾼다.
+    const fakeFetch = (command, body) => {
+      const { fetch } = window;
+      window.fetch = (url, options) =>
+        url === `http://ipc.localhost/${command}`
+          ? Promise.resolve(
+              new Response(body, {
+                headers: { "Content-Type": "application/json", "Tauri-Response": "ok" },
+              }),
+            )
+          : fetch(url, options);
+    };
+    const { identifier } = await this.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `(${fakeFetch})(${JSON.stringify(command)}, ${JSON.stringify(JSON.stringify(value))})`,
+    });
+    this.#fakeCommands.push(identifier);
+  }
+
+  async clearFakeCommands() {
+    for (const identifier of this.#fakeCommands.splice(0)) {
+      await this.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    }
+  }
+
+  async reload() {
+    await this.evaluate(() => {
+      window.beforeReload = true;
+      location.reload();
+    });
+    await this.#waitUntilReady();
+  }
+
+  #waitUntilReady() {
+    return eventually(
+      () =>
+        this.evaluate(
+          () =>
+            window.beforeReload === undefined &&
+            (document.querySelector(".volume-button") !== null ||
+              document.querySelector("#root pre") !== null),
+        ),
+      true,
+      "화면이 나오지 않았습니다",
+      20_000,
+    );
+  }
+
+  /** 닫기 버튼으로 종료하고, 정상적으로 끝났는지 확인한다. */
+  async close(clickClose = () => this.click("close")) {
+    // 앱이 바로 끝나면 클릭에 대한 응답이 오지 않는다.
+    clickClose().catch(() => {});
+    const code = await Promise.race([this.#exited, sleep(10_000, "종료되지 않음", { ref: false })]);
+    await this.kill();
+    assert.equal(code, 0, "앱이 정상적으로 종료되어야 한다");
+    assert.deepEqual(this.#exceptions, [], "처리되지 않은 오류가 없어야 한다");
+  }
+
+  /** 앱을 강제 종료한다. 이미 종료된 앱에 호출해도 된다. */
+  async kill() {
+    this.#process.kill();
+    await this.#exited;
+    this.#socket?.close();
+    // WebView2 프로세스가 남아 있으면 다음 실행이 실패한다.
+    await eventually(
+      () =>
+        fetch(`http://127.0.0.1:${this.#port}/json`).then(
+          () => true,
+          () => false,
+        ),
+      false,
+      "WebView2가 종료되지 않았습니다",
+    );
+  }
+
+  async screenshot(file) {
+    const { data } = await this.send("Page.captureScreenshot", { format: "png" });
+    fs.writeFileSync(file, Buffer.from(data, "base64"));
+  }
+
+  click(icon) {
+    return this.evaluate(
+      (selector) => document.querySelector(selector).closest("button").click(),
+      iconSelector(icon),
+    );
+  }
+
+  clickText(text) {
+    return this.evaluate(
+      (text) =>
+        [...document.querySelectorAll("button")]
+          .find((button) => button.innerText === text)
+          .click(),
+      text,
+    );
+  }
+
+  hasText(text) {
+    return this.evaluate((text) => document.body.innerText.includes(text), text);
+  }
+
+  /** 재생 버튼이 재생 중임을 나타내는지. */
+  isPlaying() {
+    return this.evaluate(
+      (selector) => document.querySelector(selector) !== null,
+      iconSelector("pause"),
+    );
+  }
+
+  /** 실제로 소리를 내는 <audio> 요소의 상태. 화면에 붙어 있지 않아 메모리에서 찾는다. */
+  async audio() {
+    const { result: prototype } = await this.send("Runtime.evaluate", {
+      expression: "HTMLAudioElement.prototype",
+    });
+    const { objects } = await this.send("Runtime.queryObjects", {
+      prototypeObjectId: prototype.objectId,
+    });
+    const { result } = await this.send("Runtime.callFunctionOn", {
+      objectId: objects.objectId,
+      functionDeclaration: `function () {
+        const [{ currentTime, muted, paused, volume }] = this;
+        return { currentTime, muted, paused, volume: Math.round(volume * 100) };
+      }`,
+      returnByValue: true,
+    });
+    return result.value;
+  }
+
+  /** 소리가 실제로 진행될 때까지 기다린다. */
+  async expectPlaying(title) {
+    await eventually(
+      async () => [await this.nowPlaying(), await this.isPlaying()],
+      [title, true],
+      `${title}이(가) 재생되어야 한다`,
+    );
+    const { currentTime } = await this.audio();
+    await eventually(
+      async () => (await this.audio()).currentTime > currentTime,
+      true,
+      `${title}의 재생 위치가 움직여야 한다`,
+    );
+  }
+
+  /** 라이브러리 트리에 보이는 항목들. */
+  tree() {
+    return this.evaluate(() =>
+      [...document.querySelectorAll(".MuiTreeItem-label")].map((label) => label.innerText),
+    );
+  }
+
+  /** 트리의 폴더를 펼치거나 접는다. */
+  toggleFolder(name) {
+    return this.evaluate(
+      (name) =>
+        [...document.querySelectorAll(".MuiTreeItem-content")]
+          .find((item) => item.innerText === name)
+          .querySelector(".MuiTreeItem-iconContainer")
+          .click(),
+      name,
+    );
+  }
+
+  /** 트리의 항목을 선택해 곡 목록에 띄운다. */
+  selectFolder(name) {
+    return this.evaluate(
+      (name) =>
+        [...document.querySelectorAll(".MuiTreeItem-content")]
+          .find((item) => item.innerText === name)
+          .click(),
+      name,
+    );
+  }
+
+  search(text) {
+    return this.evaluate((text) => {
+      const input = document.querySelector("input.MuiInputBase-input");
+      input.value = text;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }, text);
+  }
+
+  /** 곡 목록에 보이는 제목들. 테스트용 곡의 제목은 모두 track-으로 시작한다. */
+  tracks() {
+    return this.evaluate(() =>
+      [...document.querySelectorAll("[data-item-index] button")].map((row) =>
+        row.innerText.split("\n").find((text) => text.startsWith("track-")),
+      ),
+    );
+  }
+
+  /** 곡 목록에서 강조된 곡의 제목. */
+  nowPlaying() {
+    return this.evaluate(() =>
+      [...document.querySelectorAll("[data-item-index] button")]
+        .find((row) => getComputedStyle(row).backgroundColor === "rgba(255, 255, 255, 0.2)")
+        ?.innerText.split("\n")
+        .find((text) => text.startsWith("track-")),
+    );
+  }
+
+  playTrack(title) {
+    return this.evaluate(
+      (title) =>
+        [...document.querySelectorAll("[data-item-index] button")]
+          .find((row) => row.innerText.split("\n").includes(title))
+          .dispatchEvent(new MouseEvent("dblclick", { bubbles: true })),
+      title,
+    );
+  }
+}
