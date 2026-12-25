@@ -58,7 +58,7 @@ export const ErrorScreen: React.FC<Props> = (props: Props) => {
         </Box>
         <Typography variant="body2">
           다시 시도해도 같은 문제가 생기면 저장된 상태를 초기화해 보세요. 마지막 재생 곡, 반복·셔플,
-          펼친 폴더 정보만 지워지고 라이브러리와 음악 파일은 그대로 유지됩니다.
+          볼륨, 펼친 폴더 정보만 지워지고 라이브러리와 음악 파일은 그대로 유지됩니다.
         </Typography>
         <Stack direction="row" spacing={1}>
           <Button variant="contained" onClick={() => location.reload()}>

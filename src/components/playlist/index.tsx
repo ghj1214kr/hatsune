@@ -224,7 +224,7 @@ export const Playlist: React.FC<Props> = (props) => {
               valueLabelDisplay={"auto"}
               slots={{ thumb: VolumeSliderThumb }}
               sx={{ visibility: "hidden" }}
-              value={Math.round(volume * 100)}
+              value={muted ? 0 : Math.round(volume * 100)}
               onChange={(_event, value) => {
                 if (!volumeAdjusting.current) {
                   return;

@@ -159,15 +159,14 @@ export const positionAtom = atom(
     }
   },
 );
-const mutedVolumeAtom = atom(0);
-audio.volume = (await store.get<number>("volume")) || 0.5;
+audio.volume = (await store.get<number>("volume")) ?? 0.5;
 const baseVolumeAtom = atom(audio.volume);
 export const volumeAtom = atom(
   (get) => get(baseVolumeAtom),
   (get, set, newVolume: number) => {
     get(audioAtom).volume = newVolume;
     set(baseVolumeAtom, newVolume);
-    // store.set("volume", newVolume);
+    store.set("volume", newVolume);
   },
 );
 audio.muted = (await store.get<boolean>("muted")) || false;
@@ -175,17 +174,9 @@ const baseMutedAtom = atom(audio.muted);
 export const mutedAtom = atom(
   (get) => get(baseMutedAtom),
   (get, set, newMuted: boolean) => {
-    if (newMuted) {
-      set(mutedVolumeAtom, get(volumeAtom));
-      set(volumeAtom, 0);
-    } else {
-      const mutedVolume = get(mutedVolumeAtom);
-      if (mutedVolume > 0) {
-        set(volumeAtom, mutedVolume);
-      }
-    }
     get(audioAtom).muted = newMuted;
     set(baseMutedAtom, newMuted);
+    store.set("muted", newMuted);
   },
 );
 
