@@ -22,10 +22,8 @@ const selectedLibrary =
         path: selectedNode,
       })
     : [];
-const selectedPlaylistUid =
-  (await store.get<string>("selectedPlaylistUid")) || "library";
-const playingPlaylistUid =
-  (await store.get<string>("playingPlaylistUid")) || "library";
+const selectedPlaylistUid = (await store.get<string>("selectedPlaylistUid")) || "library";
+const playingPlaylistUid = (await store.get<string>("playingPlaylistUid")) || "library";
 const playingList =
   playingPlaylistUid === "library"
     ? selectedLibrary
@@ -38,7 +36,7 @@ const shuffle = (await store.get<boolean>("shuffle")) || false;
 const playingIndexList = (() => {
   if (shuffle) {
     const indexList = [...Array(playingList.length).keys()].filter(
-      (index) => index !== playingIndex
+      (index) => index !== playingIndex,
     );
     const firstIndex = playingIndex;
     const beforeIndexList = shuffleIndexList(indexList.slice());
@@ -66,7 +64,7 @@ export const pipAtom = atom(
       appWindow.center();
     }
     set(basePipAtom, newPip);
-  }
+  },
 );
 
 export const audioAtom = atom<HTMLAudioElement>(new Audio());
@@ -79,7 +77,7 @@ export const playingAtom = atom(
     const isSrcSet = audio.src.length > 0;
     newPlaying ? isSrcSet && audio.play() : audio.pause();
     isSrcSet && set(basePlayingAtom, newPlaying);
-  }
+  },
 );
 const baseLoopAtom = atom((await store.get<boolean>("loop")) || false);
 export const loopAtom = atom(
@@ -87,7 +85,7 @@ export const loopAtom = atom(
   (_get, set, loop: boolean) => {
     set(baseLoopAtom, loop);
     store.set("loop", loop);
-  }
+  },
 );
 export const baseShuffleAtom = atom(shuffle);
 export const shuffleAtom = atom(
@@ -101,17 +99,11 @@ export const shuffleAtom = atom(
       const firstIndex = tempIndexList.splice(get(playingIndexAtom), 1);
       const beforeIndexList = shuffleIndexList(tempIndexList.slice());
       const afterIndexList = shuffleIndexList(tempIndexList.slice());
-      const finalIndexList = [
-        ...beforeIndexList,
-        ...firstIndex,
-        ...afterIndexList,
-      ];
+      const finalIndexList = [...beforeIndexList, ...firstIndex, ...afterIndexList];
       set(playingIndexListAtom, finalIndexList);
       set(playingIndexAtom, tempIndexList.length);
     } else {
-      const tempIndexList = [
-        ...Array((get(playingIndexListAtom).length + 1) / 2).keys(),
-      ];
+      const tempIndexList = [...Array((get(playingIndexListAtom).length + 1) / 2).keys()];
       if (get(playingPlaylistUidAtom) === "library") {
         const realIndex = get(playingIndexListAtom)[get(playingIndexAtom)];
         set(playingIndexListAtom, tempIndexList);
@@ -122,11 +114,11 @@ export const shuffleAtom = atom(
         const playingPlaylist = get(playingListAtom);
         set(
           playingIndexAtom,
-          playingPlaylist.findIndex((track) => track.path === playingTrack.path)
+          playingPlaylist.findIndex((track) => track.path === playingTrack.path),
         );
       }
     }
-  }
+  },
 );
 
 const basePositionAtom = atom(0);
@@ -138,10 +130,7 @@ export const positionAtom = atom(
   (
     get,
     set,
-    {
-      newPosition,
-      mode,
-    }: { newPosition: number; mode: "timeupdate" | "seeking" | "seeked" }
+    { newPosition, mode }: { newPosition: number; mode: "timeupdate" | "seeking" | "seeked" },
   ) => {
     switch (mode) {
       case "timeupdate":
@@ -157,7 +146,7 @@ export const positionAtom = atom(
         get(audioAtom).currentTime = newPosition;
         break;
     }
-  }
+  },
 );
 const mutedVolumeAtom = atom(0);
 const baseVolumeAtom = atom((await store.get<number>("volume")) || 0.5);
@@ -167,7 +156,7 @@ export const volumeAtom = atom(
     get(audioAtom).volume = newVolume;
     set(baseVolumeAtom, newVolume);
     // store.set("volume", newVolume);
-  }
+  },
 );
 const baseMutedAtom = atom((await store.get<boolean>("muted")) || false);
 export const mutedAtom = atom(
@@ -182,20 +171,18 @@ export const mutedAtom = atom(
     }
     get(audioAtom).muted = newMuted;
     set(baseMutedAtom, newMuted);
-  }
+  },
 );
 
 export const coverArtAtom = atom("");
 
-const basePlayingNodeAtom = atom(
-  (await store.get<string>("playingNode")) || ""
-);
+const basePlayingNodeAtom = atom((await store.get<string>("playingNode")) || "");
 export const playingNodeAtom = atom(
   (get) => get(basePlayingNodeAtom),
   (_get, set, playingNode: string) => {
     set(basePlayingNodeAtom, playingNode);
     store.set("playingNode", playingNode);
-  }
+  },
 );
 const basePlayingPlaylistUidAtom = atom(playingPlaylistUid);
 export const playingPlaylistUidAtom = atom(
@@ -203,7 +190,7 @@ export const playingPlaylistUidAtom = atom(
   (_get, set, playingPlaylistUid: string) => {
     set(basePlayingPlaylistUidAtom, playingPlaylistUid);
     store.set("playingPlaylistUid", playingPlaylistUid);
-  }
+  },
 );
 
 export const playingIndexListAtom = atom(playingIndexList);
@@ -214,7 +201,7 @@ export const basePlayingIndexAtom = atom(
     } else {
       return playingIndex;
     }
-  })()
+  })(),
 );
 export const playingIndexAtom = atom(
   (get) => get(basePlayingIndexAtom),
@@ -225,19 +212,13 @@ export const playingIndexAtom = atom(
     } else {
       store.set("playingIndex", playingIndex);
     }
-  }
+  },
 );
 
 const basePlayingListAtom = atom<PlaylistItem[]>(playingList);
 export const playingListAtom = atom(
   (get) => get(basePlayingListAtom),
-  (
-    get,
-    set,
-    playlistUid: string,
-    playingList: PlaylistItem[],
-    index: number
-  ) => {
+  (get, set, playlistUid: string, playingList: PlaylistItem[], index: number) => {
     set(basePlayingListAtom, playingList);
     set(playingPlaylistUidAtom, playlistUid);
     const indexList = [...Array(playingList.length).keys()];
@@ -245,18 +226,14 @@ export const playingListAtom = atom(
       const firstIndex = indexList.splice(index, 1);
       const beforeIndexList = shuffleIndexList(indexList.slice());
       const afterIndexList = shuffleIndexList(indexList.slice());
-      const finalIndexList = [
-        ...beforeIndexList,
-        ...firstIndex,
-        ...afterIndexList,
-      ];
+      const finalIndexList = [...beforeIndexList, ...firstIndex, ...afterIndexList];
       set(playingIndexListAtom, finalIndexList);
       set(playingIndexAtom, indexList.length);
     } else {
       set(playingIndexListAtom, indexList);
       set(playingIndexAtom, index);
     }
-  }
+  },
 );
 
 export const withLyricAtom = atom(false);
@@ -264,14 +241,14 @@ export const withLyricAtom = atom(false);
 export const libraryAtom = atom(await invoke<LibraryTree[]>("get_library"));
 export const libraryLoadedAtom = atom(true);
 const baseExpendedLibraryNodesAtom = atom(
-  (await store.get<string[]>("expendedLibraryNodes")) || []
+  (await store.get<string[]>("expendedLibraryNodes")) || [],
 );
 export const expendedLibraryNodesAtom = atom(
   (get) => get(baseExpendedLibraryNodesAtom),
   (_get, set, expendedLibraryNodes: string[]) => {
     set(baseExpendedLibraryNodesAtom, expendedLibraryNodes);
     store.set("expendedLibraryNodes", expendedLibraryNodes);
-  }
+  },
 );
 const baseSelectedLibraryNodeAtom = atom(selectedNode);
 export const selectedLibraryNodeAtom = atom(
@@ -279,7 +256,7 @@ export const selectedLibraryNodeAtom = atom(
   (_get, set, selectedLibraryNode: string) => {
     set(baseSelectedLibraryNodeAtom, selectedLibraryNode);
     store.set("selectedLibraryNode", selectedLibraryNode);
-  }
+  },
 );
 
 const baseSelectedPlaylistUidAtom = atom(selectedPlaylistUid);
@@ -288,7 +265,7 @@ export const selectedPlaylistUidAtom = atom(
   (_get, set, selectedPlaylistUid: string) => {
     set(baseSelectedPlaylistUidAtom, selectedPlaylistUid);
     store.set("selectedPlaylistUid", selectedPlaylistUid);
-  }
+  },
 );
 
 export const selectedPlaylistAtom = atom(
@@ -302,7 +279,7 @@ export const selectedPlaylistAtom = atom(
     } else {
       return playlists.find((playlist) => playlist.uid === selectedPlaylistUid);
     }
-  })()
+  })(),
 );
 
 export const playlistsAtom = atom<Playlist[]>([

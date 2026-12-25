@@ -1,11 +1,5 @@
 import { useRef, useState } from "react";
-import {
-  Divider,
-  InputAdornment,
-  Stack,
-  styled,
-  TextField,
-} from "@mui/material";
+import { Divider, InputAdornment, Stack, styled, TextField } from "@mui/material";
 import { RichTreeView } from "@mui/x-tree-view/RichTreeView";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 // import { Lyrix, ActionsHandle } from "lyr-ix";
@@ -35,10 +29,7 @@ import { CustomOverlayScrollbars } from "../../utils/theme";
 import { Lyric } from "./lyric";
 
 const libraryFilter = (library: LibraryTree[], text: string): LibraryTree[] => {
-  const getNodes = (
-    result: LibraryTree[],
-    object: LibraryTree,
-  ): LibraryTree[] => {
+  const getNodes = (result: LibraryTree[], object: LibraryTree): LibraryTree[] => {
     if (object.meta.toLowerCase().includes(text.toLowerCase())) {
       result.push(object);
       return result;
@@ -74,22 +65,15 @@ export const Library: React.FC<Props> = (props: Props) => {
 
   const library = useAtomValue(libraryAtom);
   const [filteredLibrary, setFilteredLibrary] = useState<LibraryTree[]>([]);
-  const [expendedLibraryNodes, setExpendedLibraryNodes] = useAtom(
-    expendedLibraryNodesAtom,
-  );
-  const [selectedLibraryNode, setSelectedLibraryNode] = useAtom(
-    selectedLibraryNodeAtom,
-  );
+  const [expendedLibraryNodes, setExpendedLibraryNodes] = useAtom(expendedLibraryNodesAtom);
+  const [selectedLibraryNode, setSelectedLibraryNode] = useAtom(selectedLibraryNodeAtom);
   // const clickedNodes = useRef<string[]>([]);
 
   const convertToTreeItems = (nodes: LibraryTree[]): any[] => {
     return nodes.map((node) => ({
       id: node.path,
       label: node.text,
-      children:
-        node.children.length > 0
-          ? convertToTreeItems(node.children)
-          : undefined,
+      children: node.children.length > 0 ? convertToTreeItems(node.children) : undefined,
     }));
   };
 
@@ -152,9 +136,7 @@ export const Library: React.FC<Props> = (props: Props) => {
             collapseIcon: RemoveIcon,
             endIcon: MusicNoteIcon,
           }}
-          items={convertToTreeItems(
-            searchString.current.length > 0 ? filteredLibrary : library,
-          )}
+          items={convertToTreeItems(searchString.current.length > 0 ? filteredLibrary : library)}
           slotProps={{
             item: {
               slotProps: {
@@ -183,10 +165,7 @@ export const Library: React.FC<Props> = (props: Props) => {
           expandedItems={expendedLibraryNodes}
           selectedItems={selectedLibraryNode}
           expansionTrigger={"iconContainer"}
-          onExpandedItemsChange={(
-            _event: React.SyntheticEvent | null,
-            nodeIds: string[],
-          ) => {
+          onExpandedItemsChange={(_event: React.SyntheticEvent | null, nodeIds: string[]) => {
             const removedNode = expendedLibraryNodes.filter(
               (expandednode) => !nodeIds.includes(expandednode),
             )[0];
@@ -198,9 +177,7 @@ export const Library: React.FC<Props> = (props: Props) => {
             } else {
               newExpandedNodes = [
                 nodeIds[0],
-                ...expendedLibraryNodes.filter((expandedNode) =>
-                  nodeIds[0].includes(expandedNode),
-                ),
+                ...expendedLibraryNodes.filter((expandedNode) => nodeIds[0].includes(expandedNode)),
               ];
             }
             newExpandedNodes = Array.from(new Set(newExpandedNodes));

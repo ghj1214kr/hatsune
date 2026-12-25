@@ -72,7 +72,7 @@ declare module "alsong" {
     option: {
       playtime: number;
       page: number;
-    }
+    },
   ): Promise<
     {
       lyricId: number;

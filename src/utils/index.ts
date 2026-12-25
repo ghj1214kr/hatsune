@@ -75,20 +75,13 @@ export const lyricParser = (rawLyric: string) => {
       .reduce((acc: Map<number, string>, line: string) => {
         const timeString = line.match(timeRegex)?.[0];
         if (timeString) {
-          const timeArray = [...timeString.matchAll(/\d{2}/g)].map((match) =>
-            parseInt(match[0])
-          );
+          const timeArray = [...timeString.matchAll(/\d{2}/g)].map((match) => parseInt(match[0]));
           const time = timeArray[0] * 60 + timeArray[1] + timeArray[2] / 100;
           if (time === 0) {
             return acc;
           }
           const lineWithoutTime = line.replace(timeString, "");
-          acc.set(
-            time,
-            acc.has(time)
-              ? acc.get(time) + "\n" + lineWithoutTime
-              : lineWithoutTime
-          );
+          acc.set(time, acc.has(time) ? acc.get(time) + "\n" + lineWithoutTime : lineWithoutTime);
         }
         return acc;
       }, new Map<number, string>());

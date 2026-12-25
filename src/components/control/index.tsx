@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Avatar,
-  Box,
-  Button,
-  Slider,
-  SliderThumb,
-  Stack,
-  styled,
-  Typography,
-} from "@mui/material";
+import { Avatar, Box, Button, Slider, SliderThumb, Stack, styled, Typography } from "@mui/material";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import _Marquee from "react-fast-marquee";
 
@@ -80,23 +71,17 @@ export const Control: React.FC<Props> = (props: Props) => {
       const infoBoxRefWidth = infoBoxRef.current.getBoundingClientRect().width;
       if (titleRef.current) {
         setTitleMarquee(
-          infoBoxRefWidth - 10 < titleRef.current.getBoundingClientRect().width
-            ? true
-            : false,
+          infoBoxRefWidth - 10 < titleRef.current.getBoundingClientRect().width ? true : false,
         );
       }
       if (artistRef.current) {
         setArtistDuration(
-          infoBoxRefWidth - 10 < artistRef.current.getBoundingClientRect().width
-            ? true
-            : false,
+          infoBoxRefWidth - 10 < artistRef.current.getBoundingClientRect().width ? true : false,
         );
       }
       if (albumRef.current) {
         setAlbumMarquee(
-          infoBoxRefWidth - 10 < albumRef.current.getBoundingClientRect().width
-            ? true
-            : false,
+          infoBoxRefWidth - 10 < albumRef.current.getBoundingClientRect().width ? true : false,
         );
       }
     }
@@ -123,16 +108,8 @@ export const Control: React.FC<Props> = (props: Props) => {
       direction={"column"}
       sx={{
         order: props.collapsedLayout ? 1 : 2,
-        width: pip
-          ? "100%"
-          : props.collapsedLayout
-            ? "calc(100vw - 12px)"
-            : "auto",
-        height: pip
-          ? "100%"
-          : props.collapsedLayout
-            ? "calc(50vh - 12px)"
-            : "auto",
+        width: pip ? "100%" : props.collapsedLayout ? "calc(100vw - 12px)" : "auto",
+        height: pip ? "100%" : props.collapsedLayout ? "calc(50vh - 12px)" : "auto",
         position: "relative",
         justifyContent: "space-between",
         aspectRatio: props.collapsedLayout ? "auto" : "11/18",
@@ -179,53 +156,35 @@ export const Control: React.FC<Props> = (props: Props) => {
         >
           {titleMarquee ? (
             <Marquee speed={textScrollSpeed}>
-              <InfoText
-                ref={titleRef}
-                sx={{ fontSize: pip ? "32px" : "min(7vh, 6vw)" }}
-              >
+              <InfoText ref={titleRef} sx={{ fontSize: pip ? "32px" : "min(7vh, 6vw)" }}>
                 {playingTrack.title + " / "}
               </InfoText>
             </Marquee>
           ) : (
-            <InfoText
-              ref={titleRef}
-              sx={{ fontSize: pip ? "32px" : "min(7vh, 6vw)" }}
-            >
+            <InfoText ref={titleRef} sx={{ fontSize: pip ? "32px" : "min(7vh, 6vw)" }}>
               {playingTrack.title}
             </InfoText>
           )}
           {artistMarquee ? (
             <Marquee speed={textScrollSpeed}>
-              <InfoText
-                ref={artistRef}
-                sx={{ fontSize: pip ? "18px" : "min(4vh, 3.5vw)" }}
-              >
+              <InfoText ref={artistRef} sx={{ fontSize: pip ? "18px" : "min(4vh, 3.5vw)" }}>
                 {playingTrack.artist + " / "}
               </InfoText>
             </Marquee>
           ) : (
-            <InfoText
-              ref={artistRef}
-              sx={{ fontSize: pip ? "18px" : "min(4vh, 3.5vw)" }}
-            >
+            <InfoText ref={artistRef} sx={{ fontSize: pip ? "18px" : "min(4vh, 3.5vw)" }}>
               {playingTrack.artist}
             </InfoText>
           )}
           {"album" in playingTrack &&
             (albumMarquee ? (
               <Marquee speed={textScrollSpeed}>
-                <InfoText
-                  ref={albumRef}
-                  sx={{ fontSize: pip ? "18px" : "min(4vh, 3.5vw)" }}
-                >
+                <InfoText ref={albumRef} sx={{ fontSize: pip ? "18px" : "min(4vh, 3.5vw)" }}>
                   {playingTrack.album + " / "}
                 </InfoText>
               </Marquee>
             ) : (
-              <InfoText
-                ref={albumRef}
-                sx={{ fontSize: pip ? "18px" : "min(4vh, 3.5vw)" }}
-              >
+              <InfoText ref={albumRef} sx={{ fontSize: pip ? "18px" : "min(4vh, 3.5vw)" }}>
                 {playingTrack.album}
               </InfoText>
             ))}
@@ -268,37 +227,23 @@ export const Control: React.FC<Props> = (props: Props) => {
             {(() => {
               const positionArray = durationArray(position.time);
               const totalDurationArray = durationArray(playingTrack.duration);
-              const remainingDurationArray = durationArray(
-                playingTrack.duration - position.time,
-              );
+              const remainingDurationArray = durationArray(playingTrack.duration - position.time);
 
               return (
                 <>
                   <TimeText sx={{ fontSize: pip ? "18px" : "min(3vh, 3vw)" }}>
                     {positionArray[0]}
-                    <ColonText
-                      sx={{ fontSize: pip ? "18px" : "min(3vh, 3vw)" }}
-                    >
-                      :
-                    </ColonText>
+                    <ColonText sx={{ fontSize: pip ? "18px" : "min(3vh, 3vw)" }}>:</ColonText>
                     {positionArray[1]}
                   </TimeText>
                   <TimeText sx={{ fontSize: pip ? "18px" : "min(3vh, 3vw)" }}>
                     {totalDurationArray[0]}
-                    <ColonText
-                      sx={{ fontSize: pip ? "18px" : "min(3vh, 3vw)" }}
-                    >
-                      :
-                    </ColonText>
+                    <ColonText sx={{ fontSize: pip ? "18px" : "min(3vh, 3vw)" }}>:</ColonText>
                     {totalDurationArray[1]}
                   </TimeText>
                   <TimeText sx={{ fontSize: pip ? "18px" : "min(3vh, 3vw)" }}>
                     -{remainingDurationArray[0]}
-                    <ColonText
-                      sx={{ fontSize: pip ? "18px" : "min(3vh, 3vw)" }}
-                    >
-                      :
-                    </ColonText>
+                    <ColonText sx={{ fontSize: pip ? "18px" : "min(3vh, 3vw)" }}>:</ColonText>
                     {remainingDurationArray[1]}
                   </TimeText>
                 </>
@@ -335,11 +280,7 @@ export const Control: React.FC<Props> = (props: Props) => {
           }}
         >
           <ControlButton onClick={() => setShuffle(!shuffle)}>
-            {shuffle ? (
-              <ShuffleOnIcon sx={buttonSize} />
-            ) : (
-              <ShuffleIcon sx={buttonSize} />
-            )}
+            {shuffle ? <ShuffleOnIcon sx={buttonSize} /> : <ShuffleIcon sx={buttonSize} />}
           </ControlButton>
           <ControlButton onClick={toPreviousTrack}>
             <SkipPreviousIcon sx={buttonSize} />
@@ -353,21 +294,13 @@ export const Control: React.FC<Props> = (props: Props) => {
               }
             }}
           >
-            {playing ? (
-              <PauseIcon sx={buttonSize} />
-            ) : (
-              <PlayArrowIcon sx={buttonSize} />
-            )}
+            {playing ? <PauseIcon sx={buttonSize} /> : <PlayArrowIcon sx={buttonSize} />}
           </ControlButton>
           <ControlButton onClick={toNextTrack}>
             <SkipNextIcon sx={buttonSize} />
           </ControlButton>
           <ControlButton onClick={() => setLoop(!loop)}>
-            {loop ? (
-              <RepeatOneOnIcon sx={buttonSize} />
-            ) : (
-              <RepeatOneIcon sx={buttonSize} />
-            )}
+            {loop ? <RepeatOneOnIcon sx={buttonSize} /> : <RepeatOneIcon sx={buttonSize} />}
           </ControlButton>
         </Stack>
       </Stack>

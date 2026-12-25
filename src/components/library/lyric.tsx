@@ -11,10 +11,7 @@ export const Lyric: React.FC<Props> = (props: Props) => {
   const lyric = useAtomValue(lyricAtom);
   const positionInMs = useAtomValue(positionInMsAtom);
 
-  const lyricInReverseOrder = useMemo(
-    () => Array.from(lyric.entries()).reverse(),
-    [lyric],
-  );
+  const lyricInReverseOrder = useMemo(() => Array.from(lyric.entries()).reverse(), [lyric]);
 
   const getCurrentLine = useCallback(
     (lyricInReverseOrder: [number, string][], positionInMs: number) => {
@@ -32,8 +29,7 @@ export const Lyric: React.FC<Props> = (props: Props) => {
     <Stack
       color={"#fff"}
       sx={{
-        height:
-          lyric.size === 0 ? "0px" : props.collapsedLayout ? "10vw" : "10vh",
+        height: lyric.size === 0 ? "0px" : props.collapsedLayout ? "10vw" : "10vh",
         transition: "height 0.5s",
       }}
     >

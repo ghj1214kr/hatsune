@@ -36,11 +36,7 @@ import {
   positionInMsAtom,
 } from "./store/atoms";
 import { getPlayingTrackAtom } from "./store/getters";
-import {
-  refreshLibraryAtom,
-  toNextTrackAtom,
-  toPreviousTrackAtom,
-} from "./store/actions";
+import { refreshLibraryAtom, toNextTrackAtom, toPreviousTrackAtom } from "./store/actions";
 // import { lyricParser } from "./utils";
 
 const theme = createTheme({
@@ -68,9 +64,7 @@ export const App: React.FC = () => {
   const volume = useAtomValue(volumeAtom);
   const muted = useAtomValue(mutedAtom);
   const playingTrack = useAtomValue(getPlayingTrackAtom);
-  const playingTrackDuration = useAtomCallback(
-    (get) => get(getPlayingTrackAtom).duration,
-  );
+  const playingTrackDuration = useAtomCallback((get) => get(getPlayingTrackAtom).duration);
   const toPreviousTrack = useSetAtom(toPreviousTrackAtom);
   const toNextTrack = useSetAtom(toNextTrackAtom);
   const refreshLibrary = useSetAtom(refreshLibraryAtom);
@@ -108,10 +102,7 @@ export const App: React.FC = () => {
     };
     audio.ontimeupdate = (): void => {
       setPosition({
-        newPosition: Math.min(
-          Math.round(audio.currentTime),
-          playingTrackDuration(),
-        ),
+        newPosition: Math.min(Math.round(audio.currentTime), playingTrackDuration()),
         mode: "timeupdate",
       });
       setPositionInMs(audio.currentTime);
@@ -270,11 +261,9 @@ export const App: React.FC = () => {
             isFirstRender.current = false;
           }
 
-          invoke<string>("get_cover_art", { path: playingTrack.path }).then(
-            (coverArt: string) => {
-              setCoverArt(coverArt);
-            },
-          );
+          invoke<string>("get_cover_art", { path: playingTrack.path }).then((coverArt: string) => {
+            setCoverArt(coverArt);
+          });
 
           // invoke<string>("get_raw_lyric_from_path", {
           //   path: playingTrack.path,

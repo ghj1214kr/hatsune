@@ -17,19 +17,16 @@ import { LibraryTree, Playlist, PlaylistItem } from "../types";
 
 import { shuffleIndexList } from "../utils";
 
-export const setPlaylistsAtom = atom(
-  null,
-  (get, set, { name, uid, trackList }: Playlist) => {
-    const playlists = get(playlistsAtom);
-    const index = playlists.findIndex((playlist) => playlist.uid === uid);
-    if (index === -1) {
-      playlists.push({ name, uid, trackList });
-    } else {
-      playlists[index].trackList = trackList;
-    }
-    set(playlistsAtom, playlists);
-  },
-);
+export const setPlaylistsAtom = atom(null, (get, set, { name, uid, trackList }: Playlist) => {
+  const playlists = get(playlistsAtom);
+  const index = playlists.findIndex((playlist) => playlist.uid === uid);
+  if (index === -1) {
+    playlists.push({ name, uid, trackList });
+  } else {
+    playlists[index].trackList = trackList;
+  }
+  set(playlistsAtom, playlists);
+});
 
 // 파일 시스템 변경이 DB에 반영된 뒤 라이브러리 트리와 선택된 목록을 다시 읽는다.
 export const refreshLibraryAtom = atom(null, async (get, set) => {

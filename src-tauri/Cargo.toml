@@ -27,7 +27,7 @@ tauri-plugin-dialog = "2"
 tokio = "1.53.1"
 anyhow = "1.0.104"
 base64 = "0.23.1"
-sqlx = { version = "0.9.0", features = [ "runtime-tokio", "sqlite" ] }
+sqlx = { version = "0.9.0", features = ["runtime-tokio", "sqlite"] }
 walkdir = "2.5.0"
 notify = "8.2.0"
 notify-debouncer-full = "0.7.0"

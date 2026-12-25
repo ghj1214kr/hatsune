@@ -1,14 +1,9 @@
 import { atom } from "jotai";
 
-import {
-  playingIndexAtom,
-  playingIndexListAtom,
-  playingListAtom,
-} from "./atoms";
+import { playingIndexAtom, playingIndexListAtom, playingListAtom } from "./atoms";
 
 export const getPlayingTrackAtom = atom((get) => {
-  const playingTrack =
-    get(playingListAtom)[get(playingIndexListAtom)[get(playingIndexAtom)]];
+  const playingTrack = get(playingListAtom)[get(playingIndexListAtom)[get(playingIndexAtom)]];
   if (!playingTrack) {
     return {
       path: "",

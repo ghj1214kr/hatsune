@@ -14,13 +14,11 @@ export const Header: React.FC<Props> = (props: Props) => {
 
   useEffect(() => {
     props.firstTrackPath &&
-      invoke<string>("get_cover_art", { path: props.firstTrackPath }).then(
-        (coverArt) => {
-          if (coverArt) {
-            setCoverArt(coverArt);
-          }
-        },
-      );
+      invoke<string>("get_cover_art", { path: props.firstTrackPath }).then((coverArt) => {
+        if (coverArt) {
+          setCoverArt(coverArt);
+        }
+      });
   }, []);
 
   return (

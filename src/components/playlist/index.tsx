@@ -1,15 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Box,
-  Button,
-  Divider,
-  Slider,
-  SliderThumb,
-  Stack,
-  styled,
-  Tab,
-  Tabs,
-} from "@mui/material";
+import { Box, Button, Divider, Slider, SliderThumb, Stack, styled, Tab, Tabs } from "@mui/material";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Virtuoso } from "react-virtuoso";
@@ -62,9 +52,7 @@ export const Playlist: React.FC<Props> = (props) => {
   const playlists = useAtomValue(playlistsAtom);
   const setPlaylists = useSetAtom(setPlaylistsAtom);
   const selectedPlaylist = useAtomValue(selectedPlaylistAtom);
-  const [selectedPlaylistUid, setSelectedPlaylistUid] = useAtom(
-    selectedPlaylistUidAtom,
-  );
+  const [selectedPlaylistUid, setSelectedPlaylistUid] = useAtom(selectedPlaylistUidAtom);
   const playingTrack = useAtomValue(getPlayingTrackAtom);
   const playingPlaylistUid = useAtomValue(playingPlaylistUidAtom);
   const setPlayingList = useSetAtom(playingListAtom);
@@ -77,8 +65,7 @@ export const Playlist: React.FC<Props> = (props) => {
   const [addPlaylistDialogOpen, setAddPlaylistDialogOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const overlayScrollbarsRef =
-    useRef<React.ElementRef<typeof OverlayScrollbarsComponent>>(null);
+  const overlayScrollbarsRef = useRef<React.ElementRef<typeof OverlayScrollbarsComponent>>(null);
 
   const overlayScrollbarsElement = useMemo(
     () => overlayScrollbarsRef.current?.osInstance()?.elements().content,
@@ -116,11 +103,7 @@ export const Playlist: React.FC<Props> = (props) => {
           sx={{ flex: 1 }}
         >
           {playlists.map((playlist) => (
-            <CustomTab
-              key={playlist.uid}
-              value={playlist.uid}
-              label={playlist.name}
-            />
+            <CustomTab key={playlist.uid} value={playlist.uid} label={playlist.name} />
           ))}
         </CustomTabs>
         <MenuButton
@@ -180,11 +163,7 @@ export const Playlist: React.FC<Props> = (props) => {
                       ) {
                         audio.currentTime = 0;
                       } else {
-                        setPlayingList(
-                          selectedPlaylistUid,
-                          selectedPlaylist.trackList,
-                          index,
-                        );
+                        setPlayingList(selectedPlaylistUid, selectedPlaylist.trackList, index);
                       }
                       setPlaying(true);
                     }}
@@ -252,10 +231,7 @@ export const Playlist: React.FC<Props> = (props) => {
               }}
             />
           </Stack>
-          <MenuButton
-            className={"volume-button"}
-            onClick={() => setMuted(!muted)}
-          >
+          <MenuButton className={"volume-button"} onClick={() => setMuted(!muted)}>
             {muted ? <VolumeOffIcon /> : <VolumeUpIcon />}
           </MenuButton>
         </VolumeBox>

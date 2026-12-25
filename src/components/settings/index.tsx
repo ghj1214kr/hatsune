@@ -45,9 +45,7 @@ export const Settings: React.FC<Props> = (props: Props) => {
 
   const [libraryPaths, setLibraryPaths] = useState<string[]>([]);
   const [libraryChanged, setLibraryChanged] = useState(false);
-  const [scanProgress, setScanProgress] = useState<LibraryScanProgress | null>(
-    null,
-  );
+  const [scanProgress, setScanProgress] = useState<LibraryScanProgress | null>(null);
   const [verison, setVersion] = useState("");
 
   useEffect(() => {
@@ -77,9 +75,7 @@ export const Settings: React.FC<Props> = (props: Props) => {
   }, []);
 
   const removeLibraryPath = useCallback((path: string) => {
-    setLibraryPaths((prevLibraryPaths) =>
-      prevLibraryPaths.filter((p) => p !== path),
-    );
+    setLibraryPaths((prevLibraryPaths) => prevLibraryPaths.filter((p) => p !== path));
     setLibraryChanged(true);
   }, []);
 
@@ -121,13 +117,7 @@ export const Settings: React.FC<Props> = (props: Props) => {
     } else {
       enqueueSnackbar("변경된 내용이 없습니다.", { variant: "info" });
     }
-  }, [
-    enqueueSnackbar,
-    libraryChanged,
-    libraryPaths,
-    setLibrary,
-    setLibraryLoaded,
-  ]);
+  }, [enqueueSnackbar, libraryChanged, libraryPaths, setLibrary, setLibraryLoaded]);
 
   const progressPercent =
     scanProgress?.total && scanProgress.total > 0
@@ -166,10 +156,7 @@ export const Settings: React.FC<Props> = (props: Props) => {
                     }}
                   >
                     <Typography sx={{ fontSize: "16px" }}>{path}</Typography>
-                    <DeleteButton
-                      disabled={!libraryLoaded}
-                      onClick={() => removeLibraryPath(path)}
-                    >
+                    <DeleteButton disabled={!libraryLoaded} onClick={() => removeLibraryPath(path)}>
                       <DeleteIcon fontSize={"small"} />
                     </DeleteButton>
                   </Stack>
@@ -218,11 +205,7 @@ export const Settings: React.FC<Props> = (props: Props) => {
                   startIcon={<CheckIcon />}
                   onClick={applyLibraryChange}
                 >
-                  <Badge
-                    color="secondary"
-                    variant="dot"
-                    invisible={!libraryChanged}
-                  >
+                  <Badge color="secondary" variant="dot" invisible={!libraryChanged}>
                     적용
                   </Badge>
                 </Button>
@@ -236,9 +219,7 @@ export const Settings: React.FC<Props> = (props: Props) => {
                       justifyContent: "space-between",
                     }}
                   >
-                    <Typography sx={{ fontSize: "13px" }}>
-                      {scanProgress.message}
-                    </Typography>
+                    <Typography sx={{ fontSize: "13px" }}>{scanProgress.message}</Typography>
                     <Typography sx={{ fontSize: "12px", opacity: 0.7 }}>
                       {scanProgress.total
                         ? `${scanProgress.current}/${scanProgress.total}`
@@ -246,11 +227,7 @@ export const Settings: React.FC<Props> = (props: Props) => {
                     </Typography>
                   </Stack>
                   <LinearProgress
-                    variant={
-                      progressPercent === undefined
-                        ? "indeterminate"
-                        : "determinate"
-                    }
+                    variant={progressPercent === undefined ? "indeterminate" : "determinate"}
                     value={progressPercent}
                   />
                 </Stack>
