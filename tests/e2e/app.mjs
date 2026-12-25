@@ -574,6 +574,8 @@ export class App {
     await beforeDrop();
     await mouse("mouseReleased", to);
     await eventually(() => this.#has("[data-drag-layer]"), false);
+    // 앱은 놓는 순간의 클릭을 setTimeout으로 잠깐 무시한다. 다음 클릭까지 무시되지 않도록 기다린다.
+    await this.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
   }
 
   /** 끌고 있는 항목이 지금 위치에 놓일 수 있는지. */
