@@ -547,7 +547,7 @@ mod tests {
             .unwrap();
         sqlx::raw_sql(
             "INSERT INTO library_paths(path) VALUES ('music');
-            INSERT INTO library(path, title) VALUES ('a.mp3', 'A');
+            INSERT INTO library(path, title, mtime, year) VALUES ('a.mp3', 'A', 5, 0), ('c.mp3', 'C', 5, 2000);
             INSERT INTO playlists(id, name, uid) VALUES ('1', 'Favorites', 'fav'), ('2', 'Empty', 'empty');
             INSERT INTO tracks(playlist_uid, path, title) VALUES ('fav', 'b.mp3', 'B'), ('fav', 'a.mp3', 'A');",
         )
@@ -559,6 +559,9 @@ mod tests {
         for _ in 0..2 {
             let db = open(dir.path()).await;
             assert_eq!(db.get_library_paths().await.unwrap(), ["music"]);
+            // 연도가 없는 곡만 다시 읽도록 수정 시각을 비운다.
+            let modified_times = sync::load_modified_times(&db.pool).await.unwrap();
+            assert_eq!((modified_times["a.mp3"], modified_times["c.mp3"]), (0, 5));
             let playlists = db.get_playlists().await.unwrap();
             db.close().await;
 
