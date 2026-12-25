@@ -11,7 +11,7 @@ import {
 } from "@mui/material";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useAtomCallback } from "jotai/utils";
-import { SnackbarProvider } from "notistack";
+import { enqueueSnackbar, SnackbarProvider } from "notistack";
 
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -59,9 +59,7 @@ export const App: React.FC = () => {
   const getLoop = useAtomCallback(useCallback((get) => get(loopAtom), []));
   const setPosition = useSetAtom(positionAtom);
   const playingTrack = useAtomValue(getPlayingTrackAtom);
-  const playingTrackDuration = useAtomCallback(
-    useCallback((get) => get(getPlayingTrackAtom).duration, []),
-  );
+  const getPlayingTrack = useAtomCallback(useCallback((get) => get(getPlayingTrackAtom), []));
   const toPreviousTrack = useSetAtom(toPreviousTrackAtom);
   const toNextTrack = useSetAtom(toNextTrackAtom);
   const refreshLibrary = useSetAtom(refreshLibraryAtom);
@@ -90,6 +88,13 @@ export const App: React.FC = () => {
         setPlaying(false);
       }
     };
+    audio.onerror = (): void => {
+      setPlaying(false);
+      const { title, path } = getPlayingTrack();
+      enqueueSnackbar(`파일을 재생할 수 없습니다: ${title || path.split(/[\\/]/).pop()}`, {
+        variant: "error",
+      });
+    };
     audio.onended = (): void => {
       if (getLoop()) {
         audio.currentTime = 0;
@@ -100,7 +105,7 @@ export const App: React.FC = () => {
     };
     audio.ontimeupdate = (): void => {
       setPosition({
-        newPosition: Math.min(Math.round(audio.currentTime), playingTrackDuration()),
+        newPosition: Math.min(Math.round(audio.currentTime), getPlayingTrack().duration),
         mode: "timeupdate",
       });
       setPositionInMs(audio.currentTime);
@@ -217,7 +222,7 @@ export const App: React.FC = () => {
     };
   }, [
     getLoop,
-    playingTrackDuration,
+    getPlayingTrack,
     setPlaying,
     setPosition,
     setPositionInMs,

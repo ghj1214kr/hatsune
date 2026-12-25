@@ -78,8 +78,12 @@ export const playingAtom = atom(
     const isSrcSet = audio.src.length > 0;
     if (!newPlaying) {
       audio.pause();
-    } else if (isSrcSet) {
-      audio.play();
+    } else if (isSrcSet && audio.paused) {
+      // 재생에 실패했던 곡은 파일을 다시 읽어 재시도한다.
+      if (audio.error) {
+        audio.load();
+      }
+      audio.play().catch(() => set(basePlayingAtom, !audio.paused));
     }
     if (isSrcSet) {
       set(basePlayingAtom, newPlaying);
