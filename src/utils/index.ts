@@ -16,14 +16,6 @@ export const durationArray = (duration: number) => {
   return [min, sec.toString()];
 };
 
-export const shuffleIndexList = (indexList: number[]) => {
-  for (let i = indexList.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [indexList[i], indexList[j]] = [indexList[j], indexList[i]];
-  }
-  return indexList;
-};
-
 // const insertAlbumHeader = (library: PlaylistItem[], index: number): void => {
 //   const trackObject = library[index];
 //   if (trackObject !== null && trackObject.album !== null) {

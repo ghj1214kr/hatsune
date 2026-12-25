@@ -13,19 +13,18 @@ import {
   playingListAtom,
   playingNodeAtom,
   selectedLibraryNodeAtom,
-  selectedPlaylistAtom,
-  selectedPlaylistUidAtom,
 } from "../../store/atoms";
-import { LibraryTree, PlaylistItem } from "../../types";
+import { LibraryTree } from "../../types";
 
 import SearchIcon from "@mui/icons-material/Search";
 import ClearIcon from "@mui/icons-material/Clear";
 import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
 import MusicNoteIcon from "@mui/icons-material/MusicNote";
-import { setPlaylistsAtom } from "../../store/actions";
+import { selectLibraryNodeAtom } from "../../store/actions";
 import { Loading } from "../Loading";
 import { CustomOverlayScrollbars } from "../../utils/theme";
+import { TrackMenu, TrackMenuTarget } from "../playlist/TrackMenu";
 import { Lyric } from "./lyric";
 
 // 검색 결과를 모두 펼쳤을 때 트리에 나타나는 항목이 이보다 많으면 느려지므로 펼치지 않는다.
@@ -75,9 +74,6 @@ type Props = {
 export const Library: React.FC<Props> = (props: Props) => {
   const pip = useAtomValue(pipAtom);
 
-  const setPlaylists = useSetAtom(setPlaylistsAtom);
-  const setSelectedPlaylistUid = useSetAtom(selectedPlaylistUidAtom);
-  const setSelectedPlaylist = useSetAtom(selectedPlaylistAtom);
   const setPlayingList = useSetAtom(playingListAtom);
   const setPlayingNode = useSetAtom(playingNodeAtom);
   const libraryLoaded = useAtomValue(libraryLoadedAtom);
@@ -94,7 +90,9 @@ export const Library: React.FC<Props> = (props: Props) => {
     [library, searching, searchString],
   );
   const [expendedLibraryNodes, setExpendedLibraryNodes] = useAtom(expendedLibraryNodesAtom);
-  const [selectedLibraryNode, setSelectedLibraryNode] = useAtom(selectedLibraryNodeAtom);
+  const selectedLibraryNode = useAtomValue(selectedLibraryNodeAtom);
+  const selectLibraryNode = useSetAtom(selectLibraryNodeAtom);
+  const [menuTarget, setMenuTarget] = useState<TrackMenuTarget | null>(null);
   // const clickedNodes = useRef<string[]>([]);
 
   const convertToTreeItems = (nodes: LibraryTree[]): any[] => {
@@ -169,7 +167,7 @@ export const Library: React.FC<Props> = (props: Props) => {
           }}
           items={convertToTreeItems(visibleLibrary)}
           slotProps={{
-            item: {
+            item: ({ itemId }) => ({
               slotProps: {
                 iconContainer: {
                   onClick: (event) => {
@@ -191,7 +189,17 @@ export const Library: React.FC<Props> = (props: Props) => {
                 //   (clickedNode) => clickedNode !== selectedLibraryNode
                 // );
               },
-            },
+              onContextMenu: (event) => {
+                // 상위 폴더의 메뉴까지 열리지 않도록 막는다. document까지 전달되지 않으므로
+                // WebView의 기본 메뉴도 여기서 막아야 한다.
+                event.stopPropagation();
+                event.preventDefault();
+                setMenuTarget({
+                  path: itemId,
+                  position: { left: event.clientX, top: event.clientY },
+                });
+              },
+            }),
           }}
           expandedItems={searching ? searchExpandedNodes : expendedLibraryNodes}
           selectedItems={selectedLibraryNode}
@@ -218,7 +226,7 @@ export const Library: React.FC<Props> = (props: Props) => {
             newExpandedNodes = Array.from(new Set(newExpandedNodes));
             setExpendedLibraryNodes(newExpandedNodes);
           }}
-          onSelectedItemsChange={async (
+          onSelectedItemsChange={(
             _event: React.SyntheticEvent | null,
             itemId: string | string[] | null,
           ) => {
@@ -227,17 +235,7 @@ export const Library: React.FC<Props> = (props: Props) => {
             }
             // if (!clickedNodes.current.includes(itemId)) {
             // clickedNodes.current = [itemId];
-            setSelectedLibraryNode(itemId);
-            setSelectedPlaylistUid("library");
-            const playlist = {
-              name: "라이브러리",
-              uid: "library",
-              trackList: await invoke<PlaylistItem[]>("get_selected_library", {
-                path: itemId,
-              }),
-            };
-            setPlaylists(playlist);
-            setSelectedPlaylist(playlist);
+            selectLibraryNode(itemId);
             // setTimeout(() => {
             //   clickedNodes.current = clickedNodes.current.filter(
             //     (clickedNode) => clickedNode !== itemId
@@ -259,6 +257,7 @@ export const Library: React.FC<Props> = (props: Props) => {
           }}
         />
       </CustomOverlayScrollbars>
+      <TrackMenu target={menuTarget} onClose={() => setMenuTarget(null)} />
       <Lyric collapsedLayout={props.collapsedLayout} />
     </Stack>
   );

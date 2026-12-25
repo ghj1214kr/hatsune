@@ -25,7 +25,6 @@ import { Library } from "./components/library";
 import {
   audio,
   coverArtAtom,
-  loopAtom,
   playingAtom,
   positionAtom,
   pipAtom,
@@ -33,7 +32,12 @@ import {
   positionInMsAtom,
 } from "./store/atoms";
 import { getPlayingTrackAtom } from "./store/getters";
-import { refreshLibraryAtom, toNextTrackAtom, toPreviousTrackAtom } from "./store/actions";
+import {
+  refreshLibraryAtom,
+  toNextTrackAtom,
+  toPreviousTrackAtom,
+  trackEndedAtom,
+} from "./store/actions";
 // import { lyricParser } from "./utils";
 
 const theme = createTheme({
@@ -55,12 +59,12 @@ export const App: React.FC = () => {
   const pip = useAtomValue(pipAtom);
 
   const setPlaying = useSetAtom(playingAtom);
-  const getLoop = useAtomCallback(useCallback((get) => get(loopAtom), []));
   const setPosition = useSetAtom(positionAtom);
   const playingTrack = useAtomValue(getPlayingTrackAtom);
   const getPlayingTrack = useAtomCallback(useCallback((get) => get(getPlayingTrackAtom), []));
   const toPreviousTrack = useSetAtom(toPreviousTrackAtom);
   const toNextTrack = useSetAtom(toNextTrackAtom);
+  const onTrackEnded = useSetAtom(trackEndedAtom);
   const refreshLibrary = useSetAtom(refreshLibraryAtom);
   const [coverArt, setCoverArt] = useAtom(coverArtAtom);
   const setPositionInMs = useSetAtom(positionInMsAtom);
@@ -95,12 +99,7 @@ export const App: React.FC = () => {
       });
     };
     audio.onended = (): void => {
-      if (getLoop()) {
-        audio.currentTime = 0;
-        audio.play();
-      } else {
-        toNextTrack();
-      }
+      onTrackEnded();
     };
     audio.ontimeupdate = (): void => {
       setPosition({
@@ -216,8 +215,8 @@ export const App: React.FC = () => {
     //   }
     // );
   }, [
-    getLoop,
     getPlayingTrack,
+    onTrackEnded,
     setPlaying,
     setPosition,
     setPositionInMs,
@@ -266,7 +265,10 @@ export const App: React.FC = () => {
           }
 
           invoke<string>("get_cover_art", { path: playingTrack.path }).then((coverArt: string) => {
-            setCoverArt(coverArt);
+            // 읽는 사이에 다른 곡으로 넘어갔거나 재생을 끝냈으면 버린다.
+            if (getPlayingTrack().path === playingTrack.path) {
+              setCoverArt(coverArt);
+            }
           });
 
           // invoke<string>("get_raw_lyric_from_path", {
@@ -285,7 +287,7 @@ export const App: React.FC = () => {
       console.log(error);
       return;
     }
-  }, [playingTrack, setCoverArt, setPosition]);
+  }, [getPlayingTrack, playingTrack, setCoverArt, setPosition]);
 
   return (
     <React.Fragment>

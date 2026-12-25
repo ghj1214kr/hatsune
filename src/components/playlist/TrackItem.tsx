@@ -9,6 +9,7 @@ type Props = {
   duration: number;
   isPlaying: boolean;
   onDoubleClick: () => void;
+  onContextMenu: (event: React.MouseEvent) => void;
 };
 
 export const TrackItem: React.FC<Props> = (props: Props) => {
@@ -28,6 +29,7 @@ export const TrackItem: React.FC<Props> = (props: Props) => {
         },
       }}
       onDoubleClick={props.onDoubleClick}
+      onContextMenu={props.onContextMenu}
     >
       <Stack
         direction={"column"}

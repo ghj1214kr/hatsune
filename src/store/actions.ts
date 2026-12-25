@@ -1,69 +1,171 @@
 import { atom } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
+import { v4 as uuidv4 } from "uuid";
 import {
   audioAtom,
+  basePlayingListAtom,
+  coverArtAtom,
   libraryAtom,
+  loopAtom,
+  playingAtom,
   playingIndexAtom,
   playingIndexListAtom,
   playingListAtom,
+  playingPlaylistUidAtom,
   playlistsAtom,
   positionAtom,
+  positionInMsAtom,
   selectedLibraryNodeAtom,
-  selectedPlaylistAtom,
+  selectedPlaylistUidAtom,
   shuffleAtom,
 } from "./atoms";
+import { getPlayingTrackAtom } from "./getters";
 
 import { LibraryTree, Playlist, PlaylistItem } from "../types";
 
-import { shuffleIndexList } from "../utils";
+import { shuffleIndexList, updatePlayingOrder } from "../utils/playingOrder";
 
-export const setPlaylistsAtom = atom(null, (get, set, { name, uid, trackList }: Playlist) => {
-  const playlists = get(playlistsAtom);
-  const index = playlists.findIndex((playlist) => playlist.uid === uid);
-  if (index === -1) {
-    playlists.push({ name, uid, trackList });
-  } else {
-    playlists[index].trackList = trackList;
-  }
-  set(playlistsAtom, playlists);
+const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+const setTrackListAtom = atom(null, (get, set, uid: string, trackList: PlaylistItem[]) => {
+  set(
+    playlistsAtom,
+    get(playlistsAtom).map((playlist) =>
+      playlist.uid === uid ? { ...playlist, trackList } : playlist,
+    ),
+  );
 });
 
-// 파일 시스템 변경이 DB에 반영된 뒤 라이브러리 트리와 선택된 목록을 다시 읽는다.
+/** 라이브러리 트리의 항목을 골라 그 안의 곡을 라이브러리 탭에 띄운다. */
+export const selectLibraryNodeAtom = atom(null, async (get, set, path: string) => {
+  set(selectedLibraryNodeAtom, path);
+  set(selectedPlaylistUidAtom, "library");
+  const trackList = await invoke<PlaylistItem[]>("get_selected_library", { path });
+  if (get(selectedLibraryNodeAtom) === path) {
+    set(setTrackListAtom, "library", trackList);
+  }
+});
+
+// 라이브러리가 바뀌면 트리, 선택된 목록, 플레이리스트의 곡 정보를 다시 읽는다.
 export const refreshLibraryAtom = atom(null, async (get, set) => {
   set(libraryAtom, await invoke<LibraryTree[]>("get_library"));
 
-  const selectedNode = get(selectedLibraryNodeAtom);
-  if (selectedNode.length === 0) {
-    return;
-  }
-  const trackList = await invoke<PlaylistItem[]>("get_selected_library", {
-    path: selectedNode,
-  });
-  if (get(selectedLibraryNodeAtom) !== selectedNode) {
-    return;
-  }
-  // 목록이 교체되면 스크롤이 맨 위로 돌아가므로 실제로 바뀐 경우에만 갱신한다.
-  const currentTrackList = get(playlistsAtom).find(
-    (playlist) => playlist.uid === "library",
-  )?.trackList;
-  if (JSON.stringify(currentTrackList) === JSON.stringify(trackList)) {
-    return;
+  const path = get(selectedLibraryNodeAtom);
+  if (path.length > 0) {
+    const trackList = await invoke<PlaylistItem[]>("get_selected_library", { path });
+    if (
+      get(selectedLibraryNodeAtom) === path &&
+      !isSame(get(playlistsAtom)[0].trackList, trackList)
+    ) {
+      set(setTrackListAtom, "library", trackList);
+    }
   }
 
-  const playlist = { name: "라이브러리", uid: "library", trackList };
-  set(setPlaylistsAtom, playlist);
-  if (get(selectedPlaylistAtom)?.uid === "library") {
-    set(selectedPlaylistAtom, playlist);
+  let before: Playlist[];
+  let playlists: Playlist[];
+  do {
+    // 읽는 동안 플레이리스트를 편집했다면 읽은 내용이 낡았을 수 있으므로 다시 읽는다.
+    before = get(playlistsAtom);
+    playlists = await invoke<Playlist[]>("get_playlists");
+  } while (get(playlistsAtom) !== before);
+  if (!isSame(before.slice(1), playlists)) {
+    set(playlistsAtom, [before[0], ...playlists]);
+    set(syncPlayingListAtom);
   }
 });
 
-export const toPreviousTrackAtom = atom(null, (get, set) => {
-  if (get(positionAtom).time > 3) {
-    get(audioAtom).currentTime = 0;
+/** 만든 플레이리스트의 uid를 반환한다. */
+export const createPlaylistAtom = atom(null, async (get, set, name: string) => {
+  const uid = uuidv4();
+  await invoke("create_playlist", { uid, name });
+  set(playlistsAtom, [...get(playlistsAtom), { name, uid, trackList: [] }]);
+  return uid;
+});
+
+export const renamePlaylistAtom = atom(null, async (get, set, uid: string, name: string) => {
+  await invoke("rename_playlist", { uid, name });
+  set(
+    playlistsAtom,
+    get(playlistsAtom).map((playlist) => (playlist.uid === uid ? { ...playlist, name } : playlist)),
+  );
+});
+
+export const deletePlaylistAtom = atom(null, async (get, set, uid: string) => {
+  await invoke("delete_playlist", { uid });
+  if (get(playingPlaylistUidAtom) === uid) {
+    set(stopPlayingAtom);
+  }
+  const playlists = get(playlistsAtom);
+  if (get(selectedPlaylistUidAtom) === uid) {
+    const index = playlists.findIndex((playlist) => playlist.uid === uid);
+    set(selectedPlaylistUidAtom, playlists[index - 1].uid);
+  }
+  set(
+    playlistsAtom,
+    playlists.filter((playlist) => playlist.uid !== uid),
+  );
+});
+
+/** 파일 하나 또는 폴더 안의 모든 곡을 넣고, 새로 들어간 곡의 수를 반환한다. */
+export const addToPlaylistAtom = atom(null, async (get, set, uid: string, path: string) => {
+  const trackList = await invoke<PlaylistItem[]>("add_to_playlist", { uid, path });
+  const before = get(playlistsAtom).find((playlist) => playlist.uid === uid);
+  set(setTrackListAtom, uid, trackList);
+  set(syncPlayingListAtom);
+  return trackList.length - (before?.trackList.length ?? 0);
+});
+
+export const removeFromPlaylistAtom = atom(null, async (_get, set, uid: string, path: string) => {
+  const trackList = await invoke<PlaylistItem[]>("remove_from_playlist", { uid, path });
+  set(setTrackListAtom, uid, trackList);
+  set(syncPlayingListAtom);
+});
+
+/** 재생 중인 플레이리스트의 바뀐 내용을 재생 순서에 반영한다. */
+const syncPlayingListAtom = atom(null, (get, set) => {
+  const uid = get(playingPlaylistUidAtom);
+  const playlist = get(playlistsAtom).find((playlist) => playlist.uid === uid);
+  // 라이브러리는 재생을 시작할 때 고른 폴더를 계속 재생한다.
+  if (uid === "library" || !playlist) {
     return;
   }
+  const { tracks, indexList, position } = updatePlayingOrder(
+    get(playingListAtom),
+    { indexList: get(playingIndexListAtom), position: get(playingIndexAtom) },
+    playlist.trackList,
+    get(shuffleAtom),
+  );
+  set(basePlayingListAtom, tracks);
+  set(playingIndexListAtom, indexList);
+  set(playingIndexAtom, position);
+});
+
+/** 재생 중인 곡이 플레이리스트에서 빠졌는지. 빠진 곡은 끝까지만 재생한다. */
+const isPlayingTrackRemovedAtom = atom((get) => {
+  const uid = get(playingPlaylistUidAtom);
+  const { path } = get(getPlayingTrackAtom);
+  const playlist = get(playlistsAtom).find((playlist) => playlist.uid === uid);
+  return (
+    uid !== "library" &&
+    playlist !== undefined &&
+    !playlist.trackList.some((track) => track.path === path)
+  );
+});
+
+const stopPlayingAtom = atom(null, (get, set) => {
+  const audio = get(audioAtom);
+  set(playingAtom, false);
+  set(positionAtom, { newPosition: 0, mode: "seeked" });
+  set(positionInMsAtom, 0);
+  audio.removeAttribute("src");
+  audio.load();
+  set(coverArtAtom, "");
+  set(playingListAtom, "library", [], 0);
+});
+
+export const toPreviousTrackAtom = atom(null, (get, set) => {
   const playingListLength = get(playingListAtom).length;
-  if (playingListLength <= 1) {
+  if (get(positionAtom).time > 3 || playingListLength <= 1) {
     get(audioAtom).currentTime = 0;
     return;
   }
@@ -86,11 +188,20 @@ export const toPreviousTrackAtom = atom(null, (get, set) => {
   } else {
     set(playingIndexAtom, playingIndex - 1);
   }
+  // 방금까지 재생한 곡이 플레이리스트에서 빠진 곡이면 이제 재생 목록에서도 사라진다.
+  set(syncPlayingListAtom);
 });
 
 export const toNextTrackAtom = atom(null, (get, set) => {
   const playingListLength = get(playingListAtom).length;
+  if (playingListLength === 0) {
+    return;
+  }
   if (playingListLength === 1) {
+    if (get(isPlayingTrackRemovedAtom)) {
+      set(stopPlayingAtom);
+      return;
+    }
     const audio = get(audioAtom);
     audio.currentTime = 0;
     audio.play();
@@ -114,6 +225,18 @@ export const toNextTrackAtom = atom(null, (get, set) => {
     }
   } else {
     set(playingIndexAtom, playingIndex + 1);
+  }
+  set(syncPlayingListAtom);
+});
+
+/** 곡이 끝났을 때. 한 곡 반복 중이면 같은 곡을 다시 재생한다. */
+export const trackEndedAtom = atom(null, (get, set) => {
+  if (get(loopAtom) && !get(isPlayingTrackRemovedAtom)) {
+    const audio = get(audioAtom);
+    audio.currentTime = 0;
+    audio.play();
+  } else {
+    set(toNextTrackAtom);
   }
 });
 

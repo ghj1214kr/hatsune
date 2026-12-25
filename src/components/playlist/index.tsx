@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Box, Button, Divider, Slider, SliderThumb, Stack, styled, Tab, Tabs } from "@mui/material";
+import { Box, Divider, Slider, SliderThumb, Stack, styled, Typography } from "@mui/material";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Virtuoso } from "react-virtuoso";
 import type { EventListeners } from "overlayscrollbars";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
-import { v4 as uuidv4 } from "uuid";
 
 import { Header } from "./Header";
+import { MenuButton } from "./MenuButton";
+import { PlaylistTabs } from "./PlaylistTabs";
 import { TrackItem } from "./TrackItem";
+import { TrackMenu, TrackMenuTarget } from "./TrackMenu";
 
-import { AddPlaylistDialog } from "./AddPlaylistDialog";
 import { Settings } from "../settings";
 
 import {
@@ -20,15 +21,12 @@ import {
   playingAtom,
   playingListAtom,
   playingPlaylistUidAtom,
-  playlistsAtom,
+  selectedLibraryNodeAtom,
   selectedPlaylistAtom,
-  selectedPlaylistUidAtom,
   volumeAtom,
 } from "../../store/atoms";
-import { setPlaylistsAtom } from "../../store/actions";
 import { getPlayingTrackAtom } from "../../store/getters";
 
-import AddIcon from "@mui/icons-material/Add";
 import VolumeUpIcon from "@mui/icons-material/VolumeUp";
 import VolumeOffIcon from "@mui/icons-material/VolumeOff";
 import SettingsIcon from "@mui/icons-material/Settings";
@@ -50,10 +48,9 @@ export const Playlist: React.FC<Props> = (props) => {
 
   const audio = useAtomValue(audioAtom);
   const setPlaying = useSetAtom(playingAtom);
-  const playlists = useAtomValue(playlistsAtom);
-  const setPlaylists = useSetAtom(setPlaylistsAtom);
   const selectedPlaylist = useAtomValue(selectedPlaylistAtom);
-  const [selectedPlaylistUid, setSelectedPlaylistUid] = useAtom(selectedPlaylistUidAtom);
+  const isLibrary = selectedPlaylist.uid === "library";
+  const selectedLibraryNode = useAtomValue(selectedLibraryNodeAtom);
   const playingTrack = useAtomValue(getPlayingTrackAtom);
   const playingPlaylistUid = useAtomValue(playingPlaylistUidAtom);
   const setPlayingList = useSetAtom(playingListAtom);
@@ -63,7 +60,7 @@ export const Playlist: React.FC<Props> = (props) => {
 
   const volumeAdjusting = useRef(false);
 
-  const [addPlaylistDialogOpen, setAddPlaylistDialogOpen] = useState(false);
+  const [trackMenuTarget, setTrackMenuTarget] = useState<TrackMenuTarget | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const overlayScrollbarsRef = useRef<React.ElementRef<typeof OverlayScrollbarsComponent>>(null);
@@ -78,11 +75,12 @@ export const Playlist: React.FC<Props> = (props) => {
     [],
   );
 
+  // 다른 목록을 열면 맨 위부터 보여준다. 보고 있는 목록의 내용만 바뀌면 스크롤을 유지한다.
   useEffect(() => {
     overlayScrollbarsRef.current?.osInstance()?.elements().content?.scrollTo({
       top: 0,
     });
-  }, [selectedPlaylist]);
+  }, [selectedPlaylist.uid, selectedLibraryNode]);
 
   return (
     <Stack
@@ -98,28 +96,7 @@ export const Playlist: React.FC<Props> = (props) => {
         bottom: props.collapsedLayout ? "8px" : "auto",
       }}
     >
-      <Stack direction={"row"}>
-        <CustomTabs
-          value={selectedPlaylistUid}
-          onChange={(_event, value: string) => {
-            setSelectedPlaylistUid(value);
-          }}
-          variant={"scrollable"}
-          scrollButtons={false}
-          sx={{ flex: 1 }}
-        >
-          {playlists.map((playlist) => (
-            <CustomTab key={playlist.uid} value={playlist.uid} label={playlist.name} />
-          ))}
-        </CustomTabs>
-        <MenuButton
-          onClick={() => {
-            setAddPlaylistDialogOpen(true);
-          }}
-        >
-          <AddIcon fontSize="small" />
-        </MenuButton>
-      </Stack>
+      <PlaylistTabs />
       <Divider />
       <CustomOverlayScrollbars
         ref={overlayScrollbarsRef}
@@ -136,7 +113,11 @@ export const Playlist: React.FC<Props> = (props) => {
         }}
         defer
       >
-        {selectedPlaylist && scrollElement ? (
+        {!isLibrary && selectedPlaylist.trackList.length === 0 ? (
+          <Typography align={"center"} sx={{ padding: 3, fontSize: "14px", color: "#fff9" }}>
+            라이브러리의 폴더나 곡을 오른쪽 클릭해 추가하세요.
+          </Typography>
+        ) : scrollElement ? (
           <Virtuoso
             overscan={{
               main: 5000,
@@ -148,7 +129,7 @@ export const Playlist: React.FC<Props> = (props) => {
               const item = selectedPlaylist.trackList[index];
               return (
                 <>
-                  {item.track_number === 1 && (
+                  {isLibrary && item.track_number === 1 && (
                     <Header
                       key={item.path + item.album}
                       firstTrackPath={item.path}
@@ -158,19 +139,25 @@ export const Playlist: React.FC<Props> = (props) => {
                   )}
                   <TrackItem
                     key={item.path}
-                    trackNumber={item.track_number}
+                    trackNumber={isLibrary ? item.track_number : 0}
                     title={item.title}
                     artist={item.artist}
                     duration={item.duration}
                     isPlaying={playingTrack.path === item.path}
+                    onContextMenu={(event) =>
+                      setTrackMenuTarget({
+                        path: item.path,
+                        position: { left: event.clientX, top: event.clientY },
+                      })
+                    }
                     onDoubleClick={() => {
                       if (
                         playingTrack.path === item.path &&
-                        playingPlaylistUid === selectedPlaylistUid
+                        playingPlaylistUid === selectedPlaylist.uid
                       ) {
                         audio.currentTime = 0;
                       } else {
-                        setPlayingList(selectedPlaylistUid, selectedPlaylist.trackList, index);
+                        setPlayingList(selectedPlaylist.uid, selectedPlaylist.trackList, index);
                       }
                       setPlaying(true);
                     }}
@@ -267,44 +254,15 @@ export const Playlist: React.FC<Props> = (props) => {
           </MenuButton>
         </Stack>
       </Stack>
-      <AddPlaylistDialog
-        open={addPlaylistDialogOpen}
-        onClose={() => setAddPlaylistDialogOpen(false)}
-        onConfirm={(newPlaylistName) => {
-          setAddPlaylistDialogOpen(false);
-          const newPlaylist = {
-            uid: uuidv4(),
-            name: newPlaylistName,
-            trackList: [],
-          };
-          setPlaylists(newPlaylist);
-        }}
+      <TrackMenu
+        target={trackMenuTarget}
+        onClose={() => setTrackMenuTarget(null)}
+        playlistUid={isLibrary ? undefined : selectedPlaylist.uid}
       />
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </Stack>
   );
 };
-
-const CustomTabs = styled(Tabs)({
-  minHeight: 0,
-  "& .MuiButtonBase-root": {
-    textTransform: "none",
-    fontWeight: 200,
-  },
-});
-
-const CustomTab = styled(Tab)({
-  color: "#fff6",
-  padding: "12px",
-  minHeight: 0,
-  minWidth: 0,
-  maxWidth: "200px",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
-  display: "block",
-  flexDirection: "row",
-});
 
 const VolumeBox = styled(Box)(({ theme }) => ({
   position: "relative",
@@ -345,9 +303,4 @@ const VolumeSliderThumb = styled(SliderThumb)({
   "&:active": {
     boxShadow: "0px 0px 0px 8px #39c5bb40",
   },
-});
-
-const MenuButton = styled(Button)({
-  padding: "8px",
-  minWidth: "40px",
 });

@@ -29,6 +29,8 @@ const ICONS = {
   shuffleOff: "M10.59 9.17 5.41 4 4",
   shuffleOn: "M21 1H3c-1.1",
   close: "M19 6.41 17.59 5",
+  add: "M19 13h-6v6",
+  loopOff: "M7 7h10v3l4-4",
 };
 const iconSelector = (icon) => `button path[d^="${ICONS[icon]}"]`;
 
@@ -431,5 +433,103 @@ export class App {
           .dispatchEvent(new MouseEvent("dblclick", { bubbles: true })),
       title,
     );
+  }
+
+  /** 곡 목록 위의 탭 이름들. 고른 탭은 대괄호로 감싼다. */
+  tabs() {
+    return this.evaluate(() =>
+      [...document.querySelectorAll("[role=tab]")].map((tab) =>
+        tab.ariaSelected === "true" ? `[${tab.innerText}]` : tab.innerText,
+      ),
+    );
+  }
+
+  /** 탭, 곡, 트리의 항목을 오른쪽 클릭하고 메뉴에서 `action`을 고른다. */
+  async chooseFromMenu(name, action) {
+    await this.evaluate((name) => {
+      const items = document.querySelectorAll(
+        "[role=tab], [data-item-index] button, .MuiTreeItem-content",
+      );
+      const item = [...items].find((item) => item.innerText.split("\n").includes(name));
+      const { left, top } = item.getBoundingClientRect();
+      item.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: left + 5,
+          clientY: top + 5,
+        }),
+      );
+    }, name);
+    await eventually(async () => (await this.menu()).includes(action), true);
+    await this.evaluate(
+      (action) =>
+        [...document.querySelectorAll("[role=menuitem]")]
+          .find((item) => item.innerText === action)
+          .click(),
+      action,
+    );
+    await eventually(() => this.menu(), []);
+  }
+
+  /** 열려 있는 메뉴의 항목들. */
+  menu() {
+    return this.evaluate(() =>
+      [...document.querySelectorAll("[role=menuitem]")].map((item) => item.innerText),
+    );
+  }
+
+  /** 열린 대화상자의 이름 칸을 `name`으로 바꾼다. 대화상자가 열리면 기존 이름이 선택되어 있다. */
+  async typeName(name) {
+    const input = "[role=dialog] input";
+    await eventually(
+      () => this.evaluate((input) => document.activeElement?.matches(input), input),
+      true,
+    );
+    await this.evaluate(() => document.activeElement.select());
+    await this.send("Input.insertText", { text: name });
+    await eventually(
+      () => this.evaluate((input) => document.querySelector(input).value, input),
+      name,
+    );
+  }
+
+  /** 대화상자의 버튼을 누르고 닫힐 때까지 기다린다. */
+  async confirmDialog(button) {
+    await this.clickText(button);
+    await eventually(
+      () => this.evaluate(() => document.querySelector("[role=dialog]") === null),
+      true,
+    );
+  }
+
+  /** + 버튼으로 플레이리스트를 만든다. */
+  async createPlaylist(name) {
+    await this.click("add");
+    await this.typeName(name);
+    await this.confirmDialog("추가");
+    await eventually(async () => (await this.tabs()).includes(`[${name}]`), true);
+  }
+
+  selectTab(name) {
+    return this.evaluate(
+      (name) =>
+        [...document.querySelectorAll("[role=tab]")].find((tab) => tab.innerText === name).click(),
+      name,
+    );
+  }
+
+  /** 재생 위치를 곡의 맨 끝 근처로 옮겨 곧 끝나게 한다. */
+  async skipToEnd() {
+    const { result: prototype } = await this.send("Runtime.evaluate", {
+      expression: "HTMLAudioElement.prototype",
+    });
+    const { objects } = await this.send("Runtime.queryObjects", {
+      prototypeObjectId: prototype.objectId,
+    });
+    await this.send("Runtime.callFunctionOn", {
+      objectId: objects.objectId,
+      functionDeclaration: "function () { this[0].currentTime = this[0].duration - 0.5; }",
+    });
   }
 }
