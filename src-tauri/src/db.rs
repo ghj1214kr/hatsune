@@ -1,3 +1,14 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+//! 음악 폴더를 감시하며 곡 정보를 SQLite와 동기화한다.
+//!
+//! 이 모듈은 Zorian Medwid(misterhat)의 sync-music-db를 TypeScript로 옮긴
+//! 포크 sync-music-db-bs3을 다시 Rust로 포팅한 것이다. 원본과 같이 LGPL-3.0-or-later를 따르며,
+//! 라이선스 전문은 저장소의 `licenses/sync-music-db/`에 있다.
+//!
+//! - 원본: <https://github.com/misterhat/sync-music-db>
+//! - 포크: <https://github.com/ghj1214kr/sync-music-db-bs3>
+
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::Metadata as FsMetadata;
