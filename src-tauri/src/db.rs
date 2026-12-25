@@ -40,53 +40,6 @@ const AUDIO_EXTENSIONS: &[&str] = &[
     "oga", "opus", "ra", "sln", "vox",
 ];
 
-const CREATE_LIBRARY_TABLE: &str = "CREATE TABLE IF NOT EXISTS library(
-    id INTEGER PRIMARY KEY,
-    path TEXT UNIQUE NOT NULL,
-    mtime INTEGER,
-    title TEXT,
-    artist TEXT,
-    album TEXT,
-    year INTEGER,
-    track INTEGER,
-    disk INTEGER,
-    duration INTEGER,
-    bitrate INTEGER
-)";
-
-const CREATE_LIBRARY_PATHS_TABLE: &str = "CREATE TABLE IF NOT EXISTS library_paths(
-    id INTEGER PRIMARY KEY,
-    path TEXT UNIQUE NOT NULL
-)";
-
-const CREATE_PLAYLISTS_TABLE: &str = "CREATE TABLE IF NOT EXISTS playlists(
-    id TEXT PRIMARY KEY,
-    name TEXT UNIQUE NOT NULL,
-    uid TEXT UNIQUE NOT NULL
-)";
-
-const CREATE_TRACKS_TABLE: &str = "CREATE TABLE IF NOT EXISTS tracks(
-    id INTEGER PRIMARY KEY,
-    playlist_uid TEXT NOT NULL,
-    path TEXT NOT NULL,
-    mtime INTEGER,
-    title TEXT,
-    artist TEXT,
-    album TEXT,
-    year INTEGER,
-    track INTEGER,
-    disk INTEGER,
-    duration INTEGER,
-    bitrate INTEGER,
-    FOREIGN KEY(playlist_uid) REFERENCES playlists(uid) ON UPDATE CASCADE ON DELETE CASCADE
-)";
-
-const CREATE_TRACKS_PLAYLIST_UID_INDEX: &str =
-    "CREATE INDEX IF NOT EXISTS idx_tracks_playlist_uid ON tracks(playlist_uid)";
-
-const CREATE_TRACKS_PLAYLIST_UID_PATH_INDEX: &str =
-    "CREATE INDEX IF NOT EXISTS idx_tracks_playlist_uid_path ON tracks(playlist_uid, path)";
-
 const UPSERT_LIBRARY_SQL: &str = "INSERT INTO library
     (path, mtime, title, artist, album, year, track, disk, duration, bitrate)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
@@ -319,7 +272,10 @@ impl Db {
         )
         .await?;
 
-        Self::init_schema(&db_pool).await?;
+        sqlx::migrate!()
+            .run(&db_pool)
+            .await
+            .context("Failed to migrate database")?;
 
         let library_paths = Self::load_library_paths(&db_pool).await?;
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
@@ -353,24 +309,6 @@ impl Db {
             std::fs::create_dir_all(parent)?;
         }
 
-        Ok(())
-    }
-
-    async fn init_schema(db_pool: &Pool<Sqlite>) -> Result<()> {
-        let mut transaction = db_pool.begin().await?;
-
-        for statement in [
-            CREATE_LIBRARY_TABLE,
-            CREATE_LIBRARY_PATHS_TABLE,
-            CREATE_PLAYLISTS_TABLE,
-            CREATE_TRACKS_TABLE,
-            CREATE_TRACKS_PLAYLIST_UID_INDEX,
-            CREATE_TRACKS_PLAYLIST_UID_PATH_INDEX,
-        ] {
-            query(statement).execute(&mut *transaction).await?;
-        }
-
-        transaction.commit().await?;
         Ok(())
     }
 
@@ -1246,12 +1184,12 @@ impl Db {
             .collect::<HashMap<_, _>>();
 
         for track in query(
-            "SELECT playlist_uid, path, COALESCE(mtime, 0), COALESCE(title, ''),
-                COALESCE(artist, ''), COALESCE(album, ''), COALESCE(year, 0),
-                COALESCE(track, 0), COALESCE(disk, 0), COALESCE(duration, 0),
-                COALESCE(bitrate, 0)
-            FROM tracks
-            ORDER BY playlist_uid ASC, path ASC",
+            "SELECT p.playlist_uid, p.path, COALESCE(l.mtime, 0), COALESCE(l.title, ''),
+                COALESCE(l.artist, ''), COALESCE(l.album, ''), COALESCE(l.year, 0),
+                COALESCE(l.track, 0), COALESCE(l.disk, 0), COALESCE(l.duration, 0),
+                COALESCE(l.bitrate, 0)
+            FROM playlist_tracks p LEFT JOIN library l ON l.path = p.path
+            ORDER BY p.playlist_uid, p.position, p.id",
         )
         .fetch_all(&self.db_pool)
         .await?
@@ -1549,6 +1487,53 @@ mod tests {
                 stored,
                 BTreeSet::from([music.join("created.wav"), external.join("kept.wav")])
             );
+        });
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 마이그레이션 도입 전에 만들어진 DB를 열어도 데이터가 유지되는지 확인한다.
+    #[test]
+    fn database_from_before_migrations_is_upgraded() {
+        let base = std::env::temp_dir().join(format!("hatsune-migrate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+
+        tauri::async_runtime::block_on(async {
+            let options = SqliteConnectOptions::new()
+                .filename(base.join("database.db"))
+                .create_if_missing(true);
+            let old = SqlitePool::connect_with(options).await.unwrap();
+            sqlx::raw_sql(include_str!("../migrations/0001_initial.sql"))
+                .execute(&old)
+                .await
+                .unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO library(path, title) VALUES ('a.mp3', 'A');
+                INSERT INTO playlists(id, name, uid) VALUES ('1', 'Favorites', 'fav');
+                INSERT INTO tracks(playlist_uid, path, title) VALUES ('fav', 'b.mp3', 'B'), ('fav', 'a.mp3', 'A');",
+            )
+            .execute(&old)
+            .await
+            .unwrap();
+            old.close().await;
+
+            for _ in 0..2 {
+                let db = Db::new(base.join("database.db"), Arc::new(|| {}))
+                    .await
+                    .unwrap();
+                let playlists = db.get_playlists().await.unwrap();
+                db.close().await.unwrap();
+
+                assert_eq!(playlists[0].uid, "fav");
+                let tracks = playlists[0].tracks.iter();
+                assert_eq!(
+                    tracks
+                        .map(|track| (track.path.as_str(), track.title.as_str()))
+                        .collect::<Vec<_>>(),
+                    [("a.mp3", "A"), ("b.mp3", "")]
+                );
+            }
         });
 
         let _ = std::fs::remove_dir_all(&base);
