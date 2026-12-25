@@ -10,8 +10,9 @@
     "lint": "oxlint",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "test": "yarn test:rust && yarn test:e2e",
+    "test": "yarn test:rust && yarn test:unit && yarn test:e2e",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --lib",
+    "test:unit": "node --test tests/unit/*.test.mjs",
     "test:e2e": "node tests/e2e/run.mjs",
     "tauri": "tauri"
   },
