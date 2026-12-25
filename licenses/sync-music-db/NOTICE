@@ -1,0 +1,18 @@
+Hatsune includes a library sync module (src-tauri/src/db.rs and
+src-tauri/src/db/) that is a Rust port of sync-music-db.
+
+  sync-music-db, by Zorian Medwid (misterhat)
+    https://github.com/misterhat/sync-music-db
+  sync-music-db-bs3, the TypeScript fork it was ported from, by ghj1214kr
+    https://github.com/ghj1214kr/sync-music-db-bs3
+
+sync-music-db is licensed under the GNU Lesser General Public License, version 3
+or (at your option) any later version, and so is this module. The license texts
+are in COPYING and COPYING.LESSER next to this file.
+
+You may modify the module and build Hatsune with your modified version. The
+complete source code of Hatsune, with build instructions, is available at
+
+  https://github.com/ghj1214kr/hatsune
+
+The rest of Hatsune is licensed under the MIT License.

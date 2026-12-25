@@ -33,6 +33,12 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "resources": {
+      "../LICENSE": "LICENSE.txt",
+      "../licenses/sync-music-db/NOTICE": "licenses/sync-music-db/NOTICE.txt",
+      "../licenses/sync-music-db/COPYING": "licenses/sync-music-db/COPYING.txt",
+      "../licenses/sync-music-db/COPYING.LESSER": "licenses/sync-music-db/COPYING.LESSER.txt"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
