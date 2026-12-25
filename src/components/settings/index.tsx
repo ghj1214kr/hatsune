@@ -11,7 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import { closeSnackbar, useSnackbar } from "notistack";
-import { useAtom, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { homeDir } from "@tauri-apps/api/path";
@@ -19,7 +19,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { refreshLibraryAtom } from "../../store/actions";
-import { libraryLoadedAtom } from "../../store/atoms";
+import { libraryLoadedAtom, newVersionAtom } from "../../store/atoms";
+import { openLatestRelease } from "../../useNewVersion";
 
 import DeleteIcon from "@mui/icons-material/Delete";
 import AddIcon from "@mui/icons-material/Add";
@@ -44,6 +45,7 @@ export const Settings: React.FC<Props> = (props: Props) => {
 
   const [libraryLoaded, setLibraryLoaded] = useAtom(libraryLoadedAtom);
   const refreshLibrary = useSetAtom(refreshLibraryAtom);
+  const newVersion = useAtomValue(newVersionAtom);
 
   const [libraryPaths, setLibraryPaths] = useState<string[]>([]);
   const [libraryChanged, setLibraryChanged] = useState(false);
@@ -293,6 +295,13 @@ export const Settings: React.FC<Props> = (props: Props) => {
               >
                 Github
               </Button>
+              {newVersion !== "" && (
+                <Button endIcon={<OpenInNewIcon />} onClick={openLatestRelease}>
+                  <Badge color="secondary" variant="dot">
+                    새 버전 {newVersion}
+                  </Badge>
+                </Button>
+              )}
             </Stack>
             <Button startIcon={<CloseIcon />} onClick={props.onClose}>
               닫기

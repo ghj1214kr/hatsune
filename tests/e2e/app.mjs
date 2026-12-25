@@ -22,6 +22,8 @@ export const MUSIC_DIR = path.join(os.tmpdir(), identifier, "music");
 
 // 배포용 빌드에는 버튼을 구분할 이름이 없어 아이콘 모양으로 찾는다.
 const ICONS = {
+  settings: "M19.14 12.94c",
+  pip: "M19 7h-8v6h8z",
   play: "M8 5v14l11-7z",
   pause: "M6 19h4V5H6z",
   previous: "M6 6h2v12H6z",
@@ -156,7 +158,11 @@ export class App {
     app.#process = spawn(EXE, [], {
       env: {
         ...process.env,
-        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${app.#port}`,
+        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: [
+          `--remote-debugging-port=${app.#port}`,
+          // 테스트할 때마다 GitHub에 새 버전을 묻지 않게 한다.
+          '--host-resolver-rules="MAP api.github.com ~NOTFOUND"',
+        ].join(" "),
       },
       stdio: ["ignore", "ignore", "inherit"],
     });
@@ -257,16 +263,23 @@ export class App {
   /**
    * 다음 새로고침부터 백엔드 명령이 항상 `value`를 돌려주게 한다. 넘긴 인자는 `fakeCalls()`로 읽는다.
    */
-  async fakeCommand(command, value) {
+  fakeCommand(command, value) {
+    return this.fakeResponse(`http://ipc.localhost/${encodeURIComponent(command)}`, value);
+  }
+
+  /** 다음 새로고침부터 `url`에 보낸 요청이 항상 `value`를 돌려주게 한다. */
+  async fakeResponse(url, value) {
     // CDP의 Fetch 도메인은 WebView2의 IPC 요청을 가로채지 못할 때가 있어 fetch를 직접 바꾼다.
-    const fakeFetch = (command, body) => {
+    const fakeFetch = (fakeUrl, body) => {
       const { fetch } = window;
       window.fakeCalls ??= [];
       window.fetch = (url, options) => {
-        if (url !== `http://ipc.localhost/${encodeURIComponent(command)}`) {
+        if (url !== fakeUrl) {
           return fetch(url, options);
         }
-        window.fakeCalls.push(JSON.parse(options.body));
+        if (options?.body) {
+          window.fakeCalls.push(JSON.parse(options.body));
+        }
         return Promise.resolve(
           new Response(body, {
             headers: { "Content-Type": "application/json", "Tauri-Response": "ok" },
@@ -275,7 +288,7 @@ export class App {
       };
     };
     const { identifier } = await this.send("Page.addScriptToEvaluateOnNewDocument", {
-      source: `(${fakeFetch})(${JSON.stringify(command)}, ${JSON.stringify(JSON.stringify(value))})`,
+      source: `(${fakeFetch})(${JSON.stringify(url)}, ${JSON.stringify(JSON.stringify(value))})`,
     });
     this.#fakeCommands.push(identifier);
   }

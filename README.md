@@ -13,6 +13,7 @@ Desktop music player made with [Tauri](https://tauri.app/) and React.
 - Shrink the window to a small always-on-top player.
 - See the playing track in the Windows media controls and use the media keys.
 - Control playback from the keyboard.
+- Check GitHub for a new version at startup and let you know.
 
 It is developed and tested on Windows. Other platforms are untested.
 

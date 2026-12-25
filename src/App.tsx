@@ -34,6 +34,7 @@ import {
 import { getPlayingTrackAtom } from "./store/getters";
 import { refreshLibraryAtom, trackEndedAtom } from "./store/actions";
 import { useMediaControls } from "./useMediaControls";
+import { useNewVersion } from "./useNewVersion";
 import { useShortcuts } from "./useShortcuts";
 
 const theme = createTheme({
@@ -74,6 +75,7 @@ export const App: React.FC = () => {
 
   useMediaControls();
   useShortcuts();
+  useNewVersion();
 
   const collapsedLayout = useMediaQuery("(max-aspect-ratio: 4/3)");
 

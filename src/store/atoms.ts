@@ -157,6 +157,18 @@ export const mutedAtom = atom(
 
 export const coverArtAtom = atom("");
 
+/** GitHub에 올라온 새 버전. 없으면 빈 문자열이다. */
+export const newVersionAtom = atom("");
+const baseDismissedVersionAtom = atom((await store.get<string>("dismissedVersion")) || "");
+/** 알림을 닫은 버전. */
+export const dismissedVersionAtom = atom(
+  (get) => get(baseDismissedVersionAtom),
+  (_get, set, dismissedVersion: string) => {
+    set(baseDismissedVersionAtom, dismissedVersion);
+    store.set("dismissedVersion", dismissedVersion);
+  },
+);
+
 const basePlayingPlaylistUidAtom = atom(restored ? playingPlaylistUid : "library");
 export const playingPlaylistUidAtom = atom(
   (get) => get(basePlayingPlaylistUidAtom),
