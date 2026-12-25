@@ -581,7 +581,8 @@ impl Db {
     fn insert_track_into_tree(root: &mut LibraryTreeNode, track: &LibraryRow) {
         let mut current = root;
 
-        for path_part in Path::new(&track.path).iter() {
+        let mut path_parts = Path::new(&track.path).iter().peekable();
+        while let Some(path_part) = path_parts.next() {
             if path_part == MAIN_SEPARATOR_STR {
                 continue;
             }
@@ -597,17 +598,21 @@ impl Db {
                 *child_index
             } else {
                 let child_index = current.children.len();
-                current
-                    .child_index_by_text
-                    .insert(path_part.clone(), child_index);
-                current.children.push(LibraryTreeNode::new(
-                    path_part.clone(),
-                    child_path,
+                // 폴더에 곡 정보를 넣으면 그 곡을 검색할 때 폴더 전체가 결과에 포함된다.
+                let meta = if path_parts.peek().is_some() {
+                    path_part.clone()
+                } else {
                     format!(
                         "{},{},{},{}",
                         track.title, track.artist, track.album, path_part
-                    ),
-                ));
+                    )
+                };
+                current
+                    .child_index_by_text
+                    .insert(path_part.clone(), child_index);
+                current
+                    .children
+                    .push(LibraryTreeNode::new(path_part.clone(), child_path, meta));
                 child_index
             };
 
@@ -1467,6 +1472,24 @@ mod tests {
         .map(|path| path.to_str().unwrap().to_string());
 
         assert_eq!(Db::top_level_paths(&paths), [&paths[0], &paths[3]]);
+    }
+
+    #[test]
+    fn only_tracks_carry_track_metadata_in_the_tree() {
+        let path = PathBuf::from("music").join("album").join("track.mp3");
+        let row = LibraryRow {
+            path: path.to_str().unwrap().to_string(),
+            title: "Title".to_string(),
+            artist: "Artist".to_string(),
+            album: "Album".to_string(),
+        };
+
+        let root = Db::build_tree_for_tracks([&row]).unwrap();
+        let music = &root.children[0];
+        let album = &music.children[0];
+        assert_eq!(music.meta, "music");
+        assert_eq!(album.meta, "album");
+        assert_eq!(album.children[0].meta, "Title,Artist,Album,track.mp3");
     }
 
     /// 앱이 꺼져 있는 동안의 변경은 반영하되, 접근할 수 없는 폴더의 항목은 유지한다.
