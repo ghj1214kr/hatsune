@@ -13,6 +13,7 @@ import {
 import { closeSnackbar, useSnackbar } from "notistack";
 import { useAtom, useSetAtom } from "jotai";
 import { open } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { homeDir } from "@tauri-apps/api/path";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -283,6 +284,9 @@ export const Settings: React.FC<Props> = (props: Props) => {
               <Button
                 autoCapitalize="none"
                 endIcon={<OpenInNewIcon />}
+                onClick={() => {
+                  openUrl("https://github.com/ghj1214kr/hatsune").catch(console.error);
+                }}
                 css={{
                   minWidth: "40px",
                 }}
