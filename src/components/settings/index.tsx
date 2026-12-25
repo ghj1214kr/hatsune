@@ -17,7 +17,8 @@ import { homeDir } from "@tauri-apps/api/path";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import { libraryAtom, libraryLoadedAtom } from "../../store/atoms";
+import { refreshLibraryAtom } from "../../store/actions";
+import { libraryLoadedAtom } from "../../store/atoms";
 
 import DeleteIcon from "@mui/icons-material/Delete";
 import AddIcon from "@mui/icons-material/Add";
@@ -26,7 +27,7 @@ import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import CloseIcon from "@mui/icons-material/Close";
 
 import { whiteTheme } from "../../utils/theme";
-import { LibraryScanProgress, LibraryTree } from "../../types";
+import { LibraryScanProgress } from "../../types";
 import { getVersion } from "@tauri-apps/api/app";
 
 type Props = {
@@ -41,7 +42,7 @@ export const Settings: React.FC<Props> = (props: Props) => {
   } = useSnackbar();
 
   const [libraryLoaded, setLibraryLoaded] = useAtom(libraryLoadedAtom);
-  const setLibrary = useSetAtom(libraryAtom);
+  const refreshLibrary = useSetAtom(refreshLibraryAtom);
 
   const [libraryPaths, setLibraryPaths] = useState<string[]>([]);
   const [libraryChanged, setLibraryChanged] = useState(false);
@@ -84,9 +85,8 @@ export const Settings: React.FC<Props> = (props: Props) => {
       setScanProgress(null);
       invoke("set_library", { libraryPaths })
         .then(async () => {
-          const library = await invoke<LibraryTree[]>("get_library");
           await invoke("refresh_allow_directory");
-          setLibrary(library);
+          await refreshLibrary();
           setTimeout(() => {
             setLibraryLoaded(true);
             closeSnackbar("libraryLoading");
@@ -116,7 +116,7 @@ export const Settings: React.FC<Props> = (props: Props) => {
     } else {
       enqueueSnackbar("변경된 내용이 없습니다.", { variant: "info" });
     }
-  }, [enqueueSnackbar, libraryChanged, libraryPaths, setLibrary, setLibraryLoaded]);
+  }, [enqueueSnackbar, libraryChanged, libraryPaths, refreshLibrary, setLibraryLoaded]);
 
   const progressPercent =
     scanProgress?.total && scanProgress.total > 0
