@@ -66,7 +66,7 @@ export const toPreviousTrackAtom = atom(null, (get, set) => {
     return;
   }
   const playingListLength = get(playingListAtom).length;
-  if (playingListLength === 1) {
+  if (playingListLength <= 1) {
     get(audioAtom).currentTime = 0;
     return;
   }
@@ -81,7 +81,8 @@ export const toPreviousTrackAtom = atom(null, (get, set) => {
       tempArray1.splice(-playingListLength + 1, playingListLength - 1);
       tempArray1.unshift(...shuffleIndexList(tempArray2));
       set(playingIndexListAtom, tempArray1);
-      set(playingIndexAtom, playingListLength);
+      // 현재 곡은 (playingListLength - 1)번째로 밀려났으므로 그 바로 앞이 이전 곡이다.
+      set(playingIndexAtom, playingListLength - 2);
     } else {
       set(playingIndexAtom, playingIndexList.length - 1);
     }
