@@ -108,7 +108,7 @@ export const Control: React.FC<Props> = (props: Props) => {
       direction={"column"}
       sx={{
         order: props.collapsedLayout ? 1 : 2,
-        width: pip ? "100%" : props.collapsedLayout ? "calc(100vw - 12px)" : "auto",
+        width: pip ? "100%" : props.collapsedLayout ? "calc(100vw - 16px)" : "auto",
         height: pip ? "100%" : props.collapsedLayout ? "calc(50vh - 12px)" : "auto",
         position: "relative",
         justifyContent: "space-between",

@@ -326,6 +326,7 @@ export const App: React.FC = () => {
             <Stack
               direction={collapsedLayout ? "column" : "row"}
               spacing={pip ? 0 : 1}
+              useFlexGap
               sx={{
                 padding: pip ? 0 : 1,
                 flex: 1,
